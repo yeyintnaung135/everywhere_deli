@@ -1,7 +1,8 @@
 # Python
 back/.venv/
-back/__pycache__/
-back/*.py[cod]
+__pycache__/
+*.py[cod]
+*$py.class
 back/.env
 
 # Next.js
