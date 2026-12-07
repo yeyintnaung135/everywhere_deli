@@ -1,22 +1,95 @@
 
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
+from apps.common.models import Role
+from apps.common.services import assign_role, ensure_default_roles
 from apps.customers.models import Customer
 from apps.products.models import Product
 from apps.orders.models import Order, OrderItem
 from apps.payments.models import Payment
 from apps.deliveries.models import Delivery, DeliveryPayment
 
+User = get_user_model()
+
+DEMO_PASSWORD = "DeliDemo123!"
+
 
 class Command(BaseCommand):
     help = "Create EverywhereDeli demo data"
 
+    def _seed_users(self):
+        ensure_default_roles()
+        users_data = [
+            {
+                "username": "superadmin",
+                "email": "superadmin@everywheredeli.local",
+                "first_name": "Store",
+                "last_name": "Admin",
+                "role": Role.ADMIN,
+            },
+            {
+                "username": "admin",
+                "email": "admin@everywheredeli.local",
+                "first_name": "Store",
+                "last_name": "Manager",
+                "role": Role.MANAGER,
+            },
+            {
+                "username": "manager",
+                "email": "manager@everywheredeli.local",
+                "first_name": "Ops",
+                "last_name": "Manager",
+                "role": Role.MANAGER,
+            },
+            {
+                "username": "staff",
+                "email": "staff@everywheredeli.local",
+                "first_name": "Counter",
+                "last_name": "Staff",
+                "role": Role.STAFF,
+            },
+            {
+                "username": "staff2",
+                "email": "staff2@everywheredeli.local",
+                "first_name": "Floor",
+                "last_name": "Staff",
+                "role": Role.STAFF,
+            },
+            {
+                "username": "delivery",
+                "email": "delivery@everywheredeli.local",
+                "first_name": "Route",
+                "last_name": "Delivery",
+                "role": Role.DELIVERY_STAFF,
+            },
+        ]
+
+        for data in users_data:
+            role = Role.objects.get(name=data["role"])
+            user, _ = User.objects.update_or_create(
+                username=data["username"],
+                defaults={
+                    "email": data["email"],
+                    "first_name": data["first_name"],
+                    "last_name": data["last_name"],
+                    "is_active": True,
+                    "role": role,
+                },
+            )
+            user.set_password(DEMO_PASSWORD)
+            user.save(update_fields=["password"])
+            assign_role(user, data["role"])
+
+        return users_data
+
     @transaction.atomic
     def handle(self, *args, **options):
+        users_data = self._seed_users()
         customers_data = [
             {
                 "name": "Aung Aung",
@@ -226,8 +299,9 @@ class Command(BaseCommand):
                     },
                 )
 
-        self.stdout.write(
-            self.style.SUCCESS(
-                "EverywhereDeli demo data created successfully!"
+        self.stdout.write(self.style.SUCCESS("EverywhereDeli demo data created successfully!"))
+        self.stdout.write("Demo login accounts:")
+        for data in users_data:
+            self.stdout.write(
+                f"  {data['role']}: {data['username']} / {DEMO_PASSWORD}"
             )
-        )

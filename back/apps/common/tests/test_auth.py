@@ -1,12 +1,19 @@
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.test import TestCase
-from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 from rest_framework.views import APIView
 
-from apps.common.permissions import IsAdminRole, IsStaffOrAdmin, IsStaffRole
-from rest_framework.test import APIClient
+from apps.common.models import Role
+from apps.common.permissions import (
+    IsAdminRole,
+    IsDeliveryStaffRole,
+    IsManagerRole,
+    IsStaffOrAdmin,
+    IsStaffRole,
+)
+from apps.common.services import assign_role, ensure_default_roles
 
-
+User = get_user_model()
 PASSWORD = "StrongPass123!"
 
 
@@ -28,6 +35,15 @@ class AdminProbeView(APIView):
         return success_response({"ok": True})
 
 
+class ManagerProbeView(APIView):
+    permission_classes = [IsManagerRole]
+
+    def get(self, request):
+        from apps.common.responses import success_response
+
+        return success_response({"ok": True})
+
+
 class StaffProbeView(APIView):
     permission_classes = [IsStaffRole]
 
@@ -37,25 +53,36 @@ class StaffProbeView(APIView):
         return success_response({"ok": True})
 
 
+class DeliveryProbeView(APIView):
+    permission_classes = [IsDeliveryStaffRole]
+
+    def get(self, request):
+        from apps.common.responses import success_response
+
+        return success_response({"ok": True})
+
+
+def make_user(username, role_name, **kwargs):
+    ensure_default_roles()
+    role = Role.objects.get(name=role_name)
+    defaults = {
+        "email": f"{username}@example.com",
+        "password": PASSWORD,
+        "role": role,
+    }
+    defaults.update(kwargs)
+    if role_name == Role.ADMIN:
+        return User.objects.create_superuser(username=username, **defaults)
+    return User.objects.create_user(username=username, **defaults)
+
+
 class AuthAPITests(TestCase):
     def setUp(self):
         self.client = APIClient()
-        self.admin = User.objects.create_superuser(
-            username="admin_user",
-            email="admin@example.com",
-            password=PASSWORD,
-        )
-        self.staff = User.objects.create_user(
-            username="staff_user",
-            email="staff@example.com",
-            password=PASSWORD,
-            is_staff=True,
-        )
-        self.customer_user = User.objects.create_user(
-            username="plain_user",
-            email="plain@example.com",
-            password=PASSWORD,
-        )
+        self.admin = make_user("admin_user", Role.ADMIN)
+        self.manager = make_user("manager_user", Role.MANAGER)
+        self.staff = make_user("staff_user", Role.STAFF)
+        self.delivery = make_user("delivery_user", Role.DELIVERY_STAFF)
 
     def _login(self, username, password=PASSWORD):
         return self.client.post(
@@ -63,6 +90,13 @@ class AuthAPITests(TestCase):
             {"username": username, "password": password},
             format="json",
         )
+
+    def _auth(self, username):
+        login = self._login(username)
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {login.data['data']['access']}"
+        )
+        return login
 
     def test_admin_login_returns_token_envelope(self):
         response = self._login("admin_user")
@@ -77,16 +111,16 @@ class AuthAPITests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["success"])
 
+    def test_delivery_staff_login_succeeds(self):
+        response = self._login("delivery_user")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["success"])
+
     def test_login_rejects_invalid_credentials(self):
         response = self._login("admin_user", password="wrong-password")
         self.assertEqual(response.status_code, 401)
         self.assertFalse(response.data["success"])
         self.assertIn("errors", response.data)
-
-    def test_login_rejects_non_staff_user(self):
-        response = self._login("plain_user")
-        self.assertEqual(response.status_code, 403)
-        self.assertFalse(response.data["success"])
 
     def test_refresh_rotates_tokens_and_blacklists_old_refresh(self):
         login = self._login("staff_user")
@@ -145,24 +179,22 @@ class AuthAPITests(TestCase):
         self.assertFalse(response.data["success"])
 
     def test_me_returns_admin_role(self):
-        login = self._login("admin_user")
-        self.client.credentials(
-            HTTP_AUTHORIZATION=f"Bearer {login.data['data']['access']}"
-        )
+        self._auth("admin_user")
         response = self.client.get("/api/v1/auth/me/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["data"]["role"], "admin")
-        self.assertTrue(response.data["data"]["is_superuser"])
+
+    def test_me_returns_manager_role(self):
+        self._auth("manager_user")
+        response = self.client.get("/api/v1/auth/me/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["data"]["role"], "manager")
 
     def test_me_returns_staff_role(self):
-        login = self._login("staff_user")
-        self.client.credentials(
-            HTTP_AUTHORIZATION=f"Bearer {login.data['data']['access']}"
-        )
+        self._auth("staff_user")
         response = self.client.get("/api/v1/auth/me/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["data"]["role"], "staff")
-        self.assertFalse(response.data["data"]["is_superuser"])
 
     def test_me_requires_authentication(self):
         response = self.client.get("/api/v1/auth/me/")
@@ -175,8 +207,15 @@ class AuthAPITests(TestCase):
         admin_request = factory.get("/role-check/")
         force_authenticate(admin_request, user=self.admin)
         self.assertEqual(AdminProbeView.as_view()(admin_request).status_code, 200)
+        self.assertEqual(ManagerProbeView.as_view()(admin_request).status_code, 200)
         self.assertEqual(StaffProbeView.as_view()(admin_request).status_code, 403)
         self.assertEqual(RoleProbeView.as_view()(admin_request).status_code, 200)
+
+        manager_request = factory.get("/role-check/")
+        force_authenticate(manager_request, user=self.manager)
+        self.assertEqual(ManagerProbeView.as_view()(manager_request).status_code, 200)
+        self.assertEqual(AdminProbeView.as_view()(manager_request).status_code, 403)
+        self.assertEqual(RoleProbeView.as_view()(manager_request).status_code, 200)
 
         staff_request = factory.get("/role-check/")
         force_authenticate(staff_request, user=self.staff)
@@ -184,9 +223,122 @@ class AuthAPITests(TestCase):
         self.assertEqual(AdminProbeView.as_view()(staff_request).status_code, 403)
         self.assertEqual(RoleProbeView.as_view()(staff_request).status_code, 200)
 
-        plain_request = factory.get("/role-check/")
-        force_authenticate(plain_request, user=self.customer_user)
-        self.assertEqual(RoleProbeView.as_view()(plain_request).status_code, 403)
+        delivery_request = factory.get("/role-check/")
+        force_authenticate(delivery_request, user=self.delivery)
+        self.assertEqual(DeliveryProbeView.as_view()(delivery_request).status_code, 200)
+        self.assertEqual(StaffProbeView.as_view()(delivery_request).status_code, 403)
+        self.assertEqual(RoleProbeView.as_view()(delivery_request).status_code, 200)
 
         anonymous_request = factory.get("/role-check/")
         self.assertEqual(RoleProbeView.as_view()(anonymous_request).status_code, 401)
+
+
+class UserRoleAPITests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.admin = make_user("admin_user", Role.ADMIN)
+        self.manager = make_user("manager_user", Role.MANAGER)
+        self.staff = make_user("staff_user", Role.STAFF)
+        self.delivery = make_user("delivery_user", Role.DELIVERY_STAFF)
+
+    def _auth(self, username):
+        login = self.client.post(
+            "/api/v1/auth/login/",
+            {"username": username, "password": PASSWORD},
+            format="json",
+        )
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {login.data['data']['access']}"
+        )
+
+    def test_roles_are_seeded(self):
+        names = set(Role.objects.values_list("name", flat=True))
+        self.assertTrue({"admin", "manager", "staff", "delivery_staff"}.issubset(names))
+
+    def test_admin_can_create_manager(self):
+        self._auth("admin_user")
+        response = self.client.post(
+            "/api/v1/users/",
+            {
+                "username": "new_manager",
+                "password": PASSWORD,
+                "role": "manager",
+                "email": "new_manager@example.com",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["data"]["role"], "manager")
+        created = User.objects.get(username="new_manager")
+        self.assertEqual(created.role.name, "manager")
+
+    def test_admin_can_create_staff_and_delivery_staff(self):
+        self._auth("admin_user")
+        staff_response = self.client.post(
+            "/api/v1/users/",
+            {"username": "new_staff", "password": PASSWORD, "role": "staff"},
+            format="json",
+        )
+        delivery_response = self.client.post(
+            "/api/v1/users/",
+            {
+                "username": "new_delivery",
+                "password": PASSWORD,
+                "role": "delivery_staff",
+            },
+            format="json",
+        )
+        self.assertEqual(staff_response.status_code, 201)
+        self.assertEqual(delivery_response.status_code, 201)
+
+    def test_manager_can_create_staff(self):
+        self._auth("manager_user")
+        response = self.client.post(
+            "/api/v1/users/",
+            {"username": "managed_staff", "password": PASSWORD, "role": "staff"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["data"]["role"], "staff")
+
+    def test_manager_cannot_create_manager(self):
+        self._auth("manager_user")
+        response = self.client.post(
+            "/api/v1/users/",
+            {"username": "other_manager", "password": PASSWORD, "role": "manager"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(User.objects.filter(username="other_manager").exists())
+
+    def test_staff_cannot_create_users(self):
+        self._auth("staff_user")
+        response = self.client.post(
+            "/api/v1/users/",
+            {"username": "blocked_staff", "password": PASSWORD, "role": "staff"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_delivery_staff_cannot_create_users(self):
+        self._auth("delivery_user")
+        response = self.client.post(
+            "/api/v1/users/",
+            {
+                "username": "blocked_delivery",
+                "password": PASSWORD,
+                "role": "delivery_staff",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_cannot_create_admin_through_api(self):
+        self._auth("admin_user")
+        response = self.client.post(
+            "/api/v1/users/",
+            {"username": "another_admin", "password": PASSWORD, "role": "admin"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(User.objects.filter(username="another_admin").exists())

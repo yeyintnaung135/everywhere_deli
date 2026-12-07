@@ -7,9 +7,11 @@ from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.common.authentication import BearerChallengeAuthentication
-from apps.common.permissions import IsStaffOrAdmin, user_role
+from apps.common.pagination import StandardPagination
+from apps.common.permissions import CanCreateUsers, IsStaffOrAdmin, user_role
 from apps.common.responses import error_response, success_response
 from apps.common.schema import ERROR_RESPONSES, LOGIN_EXAMPLES, REFRESH_EXAMPLES
+from apps.common.selectors import list_roles, list_users_for_actor
 from apps.common.serializers import (
     EmptySuccessSerializer,
     LoginSerializer,
@@ -18,7 +20,14 @@ from apps.common.serializers import (
     MeSerializer,
     MeSuccessSerializer,
     RefreshSerializer,
+    RoleListSuccessSerializer,
+    RoleSerializer,
+    UserCreateSerializer,
+    UserListSuccessSerializer,
+    UserSerializer,
+    UserSuccessSerializer,
 )
+from apps.common.services import create_user_with_role
 
 
 def _issue_token_pair(user):
@@ -33,7 +42,7 @@ def _issue_token_pair(user):
     post=extend_schema(
         tags=["Authentication"],
         summary="Log in",
-        description="Exchange Admin or Staff credentials for a JWT access/refresh pair.",
+        description="Exchange Admin, Manager, Staff, or Delivery Staff credentials for a JWT access/refresh pair.",
         auth=[],
         request=LoginSerializer,
         responses={
@@ -52,10 +61,10 @@ class LoginView(APIView):
         serializer = LoginSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data["user"]
-        if user_role(user) not in {"admin", "staff"}:
+        if user_role(user) not in {"admin", "manager", "staff", "delivery_staff"}:
             return error_response(
-                "Staff or admin access is required.",
-                errors={"detail": ["Staff or admin access is required."]},
+                "Admin, manager, staff, or delivery staff access is required.",
+                errors={"detail": ["Admin, manager, staff, or delivery staff access is required."]},
                 status=status.HTTP_403_FORBIDDEN,
             )
         return success_response(_issue_token_pair(user))
@@ -141,7 +150,7 @@ class LogoutView(APIView):
     get=extend_schema(
         tags=["Authentication"],
         summary="Current user",
-        description="Return the authenticated Admin or Staff user and mapped role.",
+        description="Return the authenticated user and role from the roles table.",
         responses={
             200: MeSuccessSerializer,
             **ERROR_RESPONSES,
@@ -154,3 +163,77 @@ class MeView(APIView):
 
     def get(self, request):
         return success_response(MeSerializer.from_user(request.user))
+
+
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Users"],
+        summary="List roles",
+        description="Return the Admin, Manager, Staff, and Delivery Staff roles.",
+        responses={
+            200: RoleListSuccessSerializer,
+            **ERROR_RESPONSES,
+        },
+    )
+)
+class RoleListView(APIView):
+    permission_classes = [IsStaffOrAdmin]
+    serializer_class = RoleSerializer
+
+    def get(self, request):
+        roles = [
+            {"id": role.id, "name": role.name, "description": role.description}
+            for role in list_roles()
+        ]
+        return success_response(roles)
+
+
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Users"],
+        summary="List users",
+        description="Admins see every account. Managers see Staff and Delivery Staff accounts.",
+        responses={
+            200: UserListSuccessSerializer,
+            **ERROR_RESPONSES,
+        },
+    ),
+    post=extend_schema(
+        tags=["Users"],
+        summary="Create user",
+        description="Admins can create Manager, Staff, and Delivery Staff. Managers can create Staff and Delivery Staff.",
+        request=UserCreateSerializer,
+        responses={
+            201: UserSuccessSerializer,
+            **ERROR_RESPONSES,
+        },
+        examples=[],
+    ),
+)
+class UserListCreateView(APIView):
+    serializer_class = UserSerializer
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [CanCreateUsers()]
+        return [IsStaffOrAdmin()]
+
+    def get(self, request):
+        queryset = list_users_for_actor(request.user)
+        paginator = StandardPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        data = [UserSerializer.from_user(user) for user in page]
+        return paginator.get_paginated_response(data)
+
+    def post(self, request):
+        serializer = UserCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = create_user_with_role(actor=request.user, **{
+            "username": serializer.validated_data["username"],
+            "password": serializer.validated_data["password"],
+            "role_name": serializer.validated_data["role"],
+            "email": serializer.validated_data.get("email", ""),
+            "first_name": serializer.validated_data.get("first_name", ""),
+            "last_name": serializer.validated_data.get("last_name", ""),
+        })
+        return success_response(UserSerializer.from_user(user), status=status.HTTP_201_CREATED)

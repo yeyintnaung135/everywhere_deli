@@ -81,6 +81,7 @@ INSTALLED_APPS = [
     "drf_spectacular_sidecar",
     # Local apps
     "apps.common",
+    "apps.accounts",
     "apps.customers",
     "apps.products",
     "apps.orders",
@@ -198,6 +199,8 @@ STATIC_URL = "static/"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+AUTH_USER_MODEL = "accounts.User"
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
@@ -278,8 +281,12 @@ SPECTACULAR_SETTINGS = {
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
     "SERVE_AUTHENTICATION": [],
     "COMPONENT_SPLIT_REQUEST": True,
+    "ENUM_NAME_OVERRIDES": {
+        "RoleEnum": "apps.common.models.Role.API_ROLE_CHOICES",
+    },
     "TAGS": [
         {"name": "Authentication", "description": "JWT login, refresh, logout, and current user"},
+        {"name": "Users", "description": "User accounts and roles"},
         {"name": "Customers", "description": "Customer records"},
         {"name": "Products", "description": "Product catalog"},
         {"name": "Orders", "description": "Orders and order items"},

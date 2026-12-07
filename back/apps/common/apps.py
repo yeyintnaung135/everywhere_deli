@@ -7,3 +7,4 @@ class CommonConfig(AppConfig):
 
     def ready(self):
         import apps.common.schema  # noqa: F401
+        import apps.common.signals  # noqa: F401

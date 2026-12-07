@@ -2,12 +2,13 @@ from django.contrib.auth import authenticate
 from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 
+from apps.common.models import Role
 from apps.common.permissions import user_role
 
 
 class LoginSerializer(serializers.Serializer):
     username = serializers.CharField(
-        help_text="Django username for an Admin or Staff account.",
+        help_text="Username for an Admin, Manager, Staff, or Delivery Staff account.",
     )
     password = serializers.CharField(
         write_only=True,
@@ -58,11 +59,11 @@ class MeSerializer(serializers.Serializer):
     email = serializers.EmailField(allow_blank=True, help_text="Account email, if set.")
     first_name = serializers.CharField(allow_blank=True)
     last_name = serializers.CharField(allow_blank=True)
-    is_staff = serializers.BooleanField(help_text="True for Staff and Admin users.")
+    is_staff = serializers.BooleanField(help_text="Django admin-site flag kept in sync with the assigned role.")
     is_superuser = serializers.BooleanField(help_text="True for Admin users.")
     role = serializers.ChoiceField(
-        choices=("admin", "staff"),
-        help_text="Mapped role: admin for superusers, staff for staff users.",
+        choices=Role.API_ROLE_CHOICES,
+        help_text="Role from the roles table: admin, manager, staff, or delivery_staff.",
     )
 
     @staticmethod
@@ -92,6 +93,77 @@ class LoginSuccessSerializer(serializers.Serializer):
 class MeSuccessSerializer(serializers.Serializer):
     success = serializers.BooleanField()
     data = MeSerializer()
+
+
+class RoleSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    description = serializers.CharField(allow_blank=True)
+
+
+class UserCreateSerializer(serializers.Serializer):
+    username = serializers.CharField(help_text="Unique username for the new account.")
+    password = serializers.CharField(
+        write_only=True,
+        style={"input_type": "password"},
+        help_text="Account password. Never returned in responses or examples.",
+    )
+    email = serializers.EmailField(required=False, allow_blank=True)
+    first_name = serializers.CharField(required=False, allow_blank=True)
+    last_name = serializers.CharField(required=False, allow_blank=True)
+    role = serializers.ChoiceField(
+        choices=(
+            (Role.MANAGER, "Manager"),
+            (Role.STAFF, "Staff"),
+            (Role.DELIVERY_STAFF, "Delivery Staff"),
+        ),
+        help_text="Admins may create manager, staff, or delivery_staff. Managers may create staff or delivery_staff.",
+    )
+
+
+class UserSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    username = serializers.CharField()
+    email = serializers.EmailField(allow_blank=True)
+    first_name = serializers.CharField(allow_blank=True)
+    last_name = serializers.CharField(allow_blank=True)
+    is_active = serializers.BooleanField()
+    is_staff = serializers.BooleanField()
+    is_superuser = serializers.BooleanField()
+    role = serializers.ChoiceField(
+        choices=Role.API_ROLE_CHOICES,
+        allow_null=True,
+    )
+
+    @staticmethod
+    def from_user(user):
+        return {
+            "id": user.id,
+            "username": user.username,
+            "email": user.email or "",
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+            "is_active": user.is_active,
+            "is_staff": user.is_staff,
+            "is_superuser": user.is_superuser,
+            "role": user_role(user),
+        }
+
+
+class RoleListSuccessSerializer(serializers.Serializer):
+    success = serializers.BooleanField()
+    data = RoleSerializer(many=True)
+
+
+class UserSuccessSerializer(serializers.Serializer):
+    success = serializers.BooleanField()
+    data = UserSerializer()
+
+
+class UserListSuccessSerializer(serializers.Serializer):
+    success = serializers.BooleanField()
+    data = UserSerializer(many=True)
+    meta = serializers.DictField()
 
 
 class EmptySuccessSerializer(serializers.Serializer):

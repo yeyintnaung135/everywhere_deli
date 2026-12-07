@@ -74,8 +74,12 @@ ERROR_RESPONSES = {
                 value={
                     "success": False,
                     "data": {},
-                    "errors": {"detail": ["Staff or admin access is required."]},
-                    "message": "Staff or admin access is required.",
+                    "errors": {
+                        "detail": [
+                            "Admin, manager, staff, or delivery staff access is required."
+                        ]
+                    },
+                    "message": "Admin, manager, staff, or delivery staff access is required.",
                 },
             )
         ],
