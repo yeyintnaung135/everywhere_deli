@@ -8,6 +8,7 @@ back/.env
 front/node_modules/
 front/.next/
 front/out/
+front/coverage/
 
 # Environment
 .env
