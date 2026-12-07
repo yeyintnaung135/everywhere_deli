@@ -13,7 +13,7 @@ todos:
     status: completed
   - id: phase-5-deliveries
     content: "Phase 5: Delivery assignment, status workflow, manual provider payments"
-    status: pending
+    status: completed
   - id: phase-6-returns
     content: "Phase 6: Return models, quantity validation, refund records"
     status: pending

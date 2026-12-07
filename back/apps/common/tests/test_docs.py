@@ -83,6 +83,28 @@ class DocsAPITests(TestCase):
         self.assertIn("/api/v1/orders/{order_id}/cancel/", schema["paths"])
         self.assertIn("/api/v1/orders/{order_id}/status/", schema["paths"])
 
+    def test_delivery_endpoints_are_documented(self):
+        schema = self._schema()
+        deliveries = schema["paths"]["/api/v1/deliveries/"]["get"]
+        create_delivery = schema["paths"]["/api/v1/deliveries/"]["post"]
+        payments = schema["paths"]["/api/v1/deliveries/{delivery_id}/payments/"]["post"]
+        payment_list = schema["paths"]["/api/v1/delivery-payments/"]["get"]
+        self.assertIn("Deliveries", deliveries.get("tags", []))
+        self.assertIn("Deliveries", create_delivery.get("tags", []))
+        self.assertIn("Deliveries", payments.get("tags", []))
+        self.assertIn("Deliveries", payment_list.get("tags", []))
+        self.assertTrue(deliveries.get("security"))
+        self.assertIn({"BearerAuth": []}, deliveries["security"])
+        param_names = {item["name"] for item in deliveries.get("parameters", [])}
+        self.assertTrue({"search", "status", "provider", "payment_status", "page", "page_size"}.issubset(param_names))
+        for code in ("400", "401", "403", "404", "409", "500"):
+            self.assertIn(code, deliveries["responses"])
+            self.assertIn(code, create_delivery["responses"])
+            self.assertIn(code, payments["responses"])
+            self.assertIn(code, payment_list["responses"])
+        self.assertIn("/api/v1/deliveries/{delivery_id}/cancel/", schema["paths"])
+        self.assertIn("/api/v1/deliveries/{delivery_id}/status/", schema["paths"])
+
     def test_auth_endpoints_document_error_responses(self):
         schema = self._schema()
         login = schema["paths"]["/api/v1/auth/login/"]["post"]

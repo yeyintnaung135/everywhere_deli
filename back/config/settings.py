@@ -291,6 +291,9 @@ SPECTACULAR_SETTINGS = {
             ("partial", "Partial"),
             ("paid", "Paid"),
         ],
+        "DeliveryStatusEnum": "apps.deliveries.models.DeliveryStatus.choices",
+        "DeliveryProviderEnum": "apps.deliveries.models.DeliveryProvider.choices",
+        "DeliveryPaymentStatusEnum": "apps.deliveries.models.DeliveryPaymentStatus.choices",
     },
     "TAGS": [
         {"name": "Authentication", "description": "JWT login, refresh, logout, and current user"},
