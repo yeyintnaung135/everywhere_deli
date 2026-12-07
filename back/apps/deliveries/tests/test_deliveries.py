@@ -354,3 +354,11 @@ class DeliveryAPITests(TestCase):
         self.assertEqual(data["provider"], "biker")
         self.assertEqual(data["rider_name"], "Mg Mg")
         self.assertEqual(data["provider_charge"], "3000.00")
+
+    def test_missing_delivery_returns_404_envelope(self):
+        self._auth("staff_user")
+        response = self.client.get("/api/v1/deliveries/999999/")
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(response.data["success"])
+        self.assertEqual(response.data["data"], {})
+        self.assertIn("message", response.data)

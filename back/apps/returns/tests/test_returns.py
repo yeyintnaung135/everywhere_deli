@@ -361,3 +361,15 @@ class ReturnAPITests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("amount", response.data["errors"])
+
+    def test_missing_return_and_refund_return_404_envelope(self):
+        self._auth("staff_user")
+        missing_return = self.client.get("/api/v1/returns/999999/")
+        self.assertEqual(missing_return.status_code, 404)
+        self.assertFalse(missing_return.data["success"])
+        self.assertEqual(missing_return.data["data"], {})
+
+        missing_refund = self.client.get("/api/v1/refunds/999999/")
+        self.assertEqual(missing_refund.status_code, 404)
+        self.assertFalse(missing_refund.data["success"])
+        self.assertIn("message", missing_refund.data)

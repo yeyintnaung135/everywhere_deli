@@ -201,6 +201,13 @@ class AuthAPITests(TestCase):
         self.assertEqual(response.status_code, 401)
         self.assertFalse(response.data["success"])
 
+    def test_inactive_user_cannot_login(self):
+        self.staff.is_active = False
+        self.staff.save(update_fields=["is_active"])
+        response = self._login("staff_user")
+        self.assertEqual(response.status_code, 401)
+        self.assertFalse(response.data["success"])
+
     def test_role_permissions(self):
         factory = APIRequestFactory()
 
@@ -342,3 +349,35 @@ class UserRoleAPITests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertFalse(User.objects.filter(username="another_admin").exists())
+
+    def test_list_roles(self):
+        self._auth("staff_user")
+        response = self.client.get("/api/v1/roles/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["success"])
+        names = {item["name"] for item in response.data["data"]}
+        self.assertEqual(names, {"admin", "manager", "staff", "delivery_staff"})
+
+    def test_admin_lists_all_users_manager_lists_staff_only(self):
+        self._auth("admin_user")
+        admin_list = self.client.get("/api/v1/users/")
+        self.assertEqual(admin_list.status_code, 200)
+        admin_names = {item["username"] for item in admin_list.data["data"]}
+        self.assertTrue(
+            {"admin_user", "manager_user", "staff_user", "delivery_user"}.issubset(
+                admin_names
+            )
+        )
+
+        self._auth("manager_user")
+        manager_list = self.client.get("/api/v1/users/")
+        self.assertEqual(manager_list.status_code, 200)
+        manager_names = {item["username"] for item in manager_list.data["data"]}
+        self.assertTrue({"staff_user", "delivery_user"}.issubset(manager_names))
+        self.assertNotIn("admin_user", manager_names)
+        self.assertNotIn("manager_user", manager_names)
+
+        self._auth("staff_user")
+        staff_list = self.client.get("/api/v1/users/")
+        self.assertEqual(staff_list.status_code, 200)
+        self.assertEqual(staff_list.data["data"], [])

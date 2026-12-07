@@ -19,7 +19,7 @@ todos:
     status: completed
   - id: phase-7-docs-tests
     content: "Phase 7: Verify OpenAPI/Swagger/ReDoc completeness and remaining automated tests"
-    status: pending
+    status: completed
   - id: phase-8-security
     content: "Phase 8: Security hardening and deployment readiness"
     status: pending

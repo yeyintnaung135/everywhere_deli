@@ -148,3 +148,11 @@ class ProductAPITests(TestCase):
         response = self.client.delete(f"/api/v1/products/{self.product.id}/")
         self.assertEqual(response.status_code, 409)
         self.assertTrue(Product.objects.filter(pk=self.product.id).exists())
+
+    def test_missing_product_returns_404_envelope(self):
+        self._auth("staff_user")
+        response = self.client.get("/api/v1/products/999999/")
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(response.data["success"])
+        self.assertEqual(response.data["data"], {})
+        self.assertIn("message", response.data)

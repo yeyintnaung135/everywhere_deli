@@ -233,3 +233,11 @@ class OrderAPITests(TestCase):
         )
         self.assertEqual(blocked.status_code, 409)
         self.assertTrue(Order.objects.filter(pk=order_id, status="shipping").exists())
+
+    def test_missing_order_returns_404_envelope(self):
+        self._auth("staff_user")
+        response = self.client.get("/api/v1/orders/999999/")
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(response.data["success"])
+        self.assertEqual(response.data["data"], {})
+        self.assertIn("message", response.data)
