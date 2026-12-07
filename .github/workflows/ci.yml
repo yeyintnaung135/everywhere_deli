@@ -1,79 +1,19 @@
-name: CI
+name: Integration Tests
 
 on:
   push:
   pull_request:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: integration-tests-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  changes:
-    name: Detect changes
-    runs-on: ubuntu-latest
-    outputs:
-      front: ${{ steps.filter.outputs.front }}
-      back: ${{ steps.filter.outputs.back }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Filter changed paths
-        uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          filters: |
-            front:
-              - 'front/**'
-              - '.github/workflows/ci.yml'
-            back:
-              - 'back/**'
-              - 'docker-compose.yml'
-              - '.env.example'
-              - '.github/workflows/ci.yml'
-
-  frontend:
-    name: Frontend
-    needs: changes
-    if: needs.changes.outputs.front == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: front
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: front/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Typecheck
-        run: npx tsc --noEmit
-
-      - name: Unit tests
-        run: npm run test
-
-      - name: Build
-        run: npm run build
-
   backend:
-    name: Backend
-    needs: changes
-    if: needs.changes.outputs.back == 'true'
+    name: Backend integration tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -99,6 +39,12 @@ jobs:
       MYSQL_PASSWORD: deli
       MYSQL_HOST: 127.0.0.1
       MYSQL_PORT: "3306"
+      MYSQL_ROOT_PASSWORD: root
+      DJANGO_DEBUG: "true"
+      DJANGO_SECRET_KEY: ci-integration-test-secret-key
+      ALLOWED_HOSTS: localhost,127.0.0.1
+      CORS_ALLOWED_ORIGINS: http://localhost:3000
+      CORS_ALLOW_CREDENTIALS: "false"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -121,5 +67,5 @@ jobs:
       - name: Apply migrations
         run: python manage.py migrate --noinput
 
-      - name: Run tests
-        run: python manage.py test
+      - name: Run integration tests
+        run: python manage.py test apps

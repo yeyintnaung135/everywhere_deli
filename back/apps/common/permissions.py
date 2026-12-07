@@ -132,6 +132,21 @@ class CanManageDeliveries(BasePermission):
         )
 
 
+class CanManageReturns(BasePermission):
+    """Allow Admin, Manager, and Staff to manage return requests and refunds."""
+
+    message = "Admin, manager, or staff access is required to change returns or refunds."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and user.is_active
+            and user_role(user) in {"admin", "manager", "staff"}
+        )
+
+
 class CanCreateUsers(BasePermission):
     """Allow Admins and Managers to create users within their hierarchy."""
 

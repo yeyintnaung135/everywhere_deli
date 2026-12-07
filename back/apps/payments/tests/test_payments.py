@@ -164,3 +164,11 @@ class PaymentAPITests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("amount", response.data["errors"])
+
+    def test_missing_payment_returns_404_envelope(self):
+        self._auth("staff_user")
+        response = self.client.get("/api/v1/payments/999999/")
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(response.data["success"])
+        self.assertEqual(response.data["data"], {})
+        self.assertIn("message", response.data)

@@ -16,13 +16,16 @@ from datetime import timedelta
 from pathlib import Path
 
 import pymysql
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 pymysql.install_as_MySQLdb()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR.parent / '.env')
+load_dotenv(BASE_DIR.parent / ".env")
+
+INSECURE_SECRET_KEY = "django-insecure-dev-only-change-me"
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -32,11 +35,25 @@ def _env_bool(name: str, default: bool) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _env_list(name: str, default: list[str]) -> list[str]:
+def _env_list(name: str, default: list[str] | None = None) -> list[str]:
     raw = os.getenv(name)
     if not raw:
-        return default
+        return list(default or [])
     return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+def validate_deployment_settings(*, debug: bool, secret_key: str, allowed_hosts_env: str | None) -> None:
+    """Fail closed when production mode is missing required secrets/hosts."""
+    if debug:
+        return
+    if not secret_key or secret_key.strip() == INSECURE_SECRET_KEY:
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY must be set to a strong non-default value when DEBUG is False."
+        )
+    if not (allowed_hosts_env or "").strip():
+        raise ImproperlyConfigured(
+            "ALLOWED_HOSTS must be set explicitly when DEBUG is False."
+        )
 
 
 # Quick-start development settings - unsuitable for production
@@ -45,18 +62,22 @@ def _env_list(name: str, default: list[str]) -> list[str]:
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.getenv(
     "DJANGO_SECRET_KEY",
-    os.getenv(
-        "SECRET_KEY",
-        "django-insecure-dev-only-change-me",
-    ),
+    os.getenv("SECRET_KEY", INSECURE_SECRET_KEY),
 )
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = _env_bool("DJANGO_DEBUG", _env_bool("DEBUG", True))
 
+_ALLOWED_HOSTS_ENV = os.getenv("ALLOWED_HOSTS")
 ALLOWED_HOSTS = _env_list(
     "ALLOWED_HOSTS",
     ["localhost", "127.0.0.1", "testserver"],
+)
+
+validate_deployment_settings(
+    debug=DEBUG,
+    secret_key=SECRET_KEY,
+    allowed_hosts_env=_ALLOWED_HOSTS_ENV,
 )
 
 RUNNING_TESTS = len(sys.argv) > 1 and sys.argv[1] == "test"
@@ -221,6 +242,24 @@ CORS_ALLOWED_ORIGINS = _env_list(
 )
 CORS_ALLOW_CREDENTIALS = _env_bool("CORS_ALLOW_CREDENTIALS", False)
 
+CSRF_TRUSTED_ORIGINS = _env_list("CSRF_TRUSTED_ORIGINS", [])
+
+# Never echo secrets/tokens into debug error pages or mail reports.
+DEFAULT_EXCEPTION_REPORTER_FILTER = "django.views.debug.SafeExceptionReporterFilter"
+
+# Production HTTPS / cookie hardening. Local DEBUG keeps these off.
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = _env_bool("SECURE_SSL_REDIRECT", True)
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "31536000"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = "same-origin"
+    X_FRAME_OPTIONS = "DENY"
+
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
@@ -245,7 +284,7 @@ REST_FRAMEWORK = {
         "rest_framework.renderers.JSONRenderer",
         *(
             ("rest_framework.renderers.BrowsableAPIRenderer",)
-            if DEBUG
+            if DEBUG and not RUNNING_TESTS
             else ()
         ),
     ),
@@ -294,6 +333,7 @@ SPECTACULAR_SETTINGS = {
         "DeliveryStatusEnum": "apps.deliveries.models.DeliveryStatus.choices",
         "DeliveryProviderEnum": "apps.deliveries.models.DeliveryProvider.choices",
         "DeliveryPaymentStatusEnum": "apps.deliveries.models.DeliveryPaymentStatus.choices",
+        "ReturnStatusEnum": "apps.returns.models.ReturnStatus.choices",
     },
     "TAGS": [
         {"name": "Authentication", "description": "JWT login, refresh, logout, and current user"},
@@ -333,6 +373,14 @@ SPECTACULAR_SETTINGS = {
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    "filters": {
+        "require_debug_false": {
+            "()": "django.utils.log.RequireDebugFalse",
+        },
+        "redact_secrets": {
+            "()": "apps.common.logging.RedactSecretsFilter",
+        },
+    },
     "formatters": {
         "standard": {
             "format": "%(asctime)s %(levelname)s %(name)s %(message)s",
@@ -342,12 +390,23 @@ LOGGING = {
         "console": {
             "class": "logging.StreamHandler",
             "formatter": "standard",
-        }
+            "filters": ["redact_secrets"],
+        },
+        "mail_admins": {
+            "class": "django.utils.log.AdminEmailHandler",
+            "level": "ERROR",
+            "filters": ["require_debug_false", "redact_secrets"],
+        },
     },
     "loggers": {
         "django.request": {
-            "handlers": ["console"],
+            "handlers": ["console", "mail_admins"],
             "level": "ERROR",
+            "propagate": False,
+        },
+        "django.security": {
+            "handlers": ["console", "mail_admins"],
+            "level": "WARNING",
             "propagate": False,
         },
         "apps": {
