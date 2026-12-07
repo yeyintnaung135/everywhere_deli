@@ -193,7 +193,7 @@ export default function OrdersPage() {
     <div className="flex min-h-screen w-full bg-[#f8f9fb]">
       <Sidebar />
 
-      <main className="min-h-screen min-w-0 flex-1 bg-[#f8f9fb] p-5 md:p-8">
+      <main className="min-h-screen min-w-0 flex-1 bg-[#f8f9fb] p-5 pt-20 md:p-8 md:pt-8">
         <div className="w-full space-y-7">
           {/* Header */}
           <div className="flex flex-wrap items-center justify-between gap-4">
