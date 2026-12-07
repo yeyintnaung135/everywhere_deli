@@ -16,7 +16,7 @@ todos:
     status: completed
   - id: phase-6-returns
     content: "Phase 6: Return models, quantity validation, refund records"
-    status: pending
+    status: completed
   - id: phase-7-docs-tests
     content: "Phase 7: Verify OpenAPI/Swagger/ReDoc completeness and remaining automated tests"
     status: pending
