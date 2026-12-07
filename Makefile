@@ -41,7 +41,7 @@ shell:
 	$(PYTHON) back\manage.py shell
 
 test:
-	$(PYTHON) back\manage.py test
+	$(PYTHON) back\manage.py test apps
 
 seed:
 	$(PYTHON) back\manage.py seed_data

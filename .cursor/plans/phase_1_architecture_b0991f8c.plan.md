@@ -22,7 +22,7 @@ todos:
     status: completed
   - id: phase-8-security
     content: "Phase 8: Security hardening and deployment readiness"
-    status: pending
+    status: completed
 isProject: false
 ---
 

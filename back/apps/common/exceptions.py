@@ -81,7 +81,8 @@ def api_exception_handler(exc, context):
 
     response = exception_handler(exc, context)
     if response is None:
-        logger.exception("Unhandled API exception")
+        # Log the exception server-side only; never return internal details to clients.
+        logger.error("Unhandled API exception", exc_info=exc)
         return _envelope_response(
             "An unexpected error occurred.",
             {},

@@ -6,5 +6,6 @@ class CommonConfig(AppConfig):
     name = "apps.common"
 
     def ready(self):
+        import apps.common.checks  # noqa: F401
         import apps.common.schema  # noqa: F401
         import apps.common.signals  # noqa: F401
