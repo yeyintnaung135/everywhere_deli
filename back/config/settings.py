@@ -35,6 +35,7 @@ ALLOWED_HOSTS = []
 # Application definition
 
 INSTALLED_APPS = [
+    # Django apps
         'django.contrib.admin',
         'django.contrib.auth',
         'django.contrib.contenttypes',
@@ -45,8 +46,9 @@ INSTALLED_APPS = [
         # Third-party
         'rest_framework',
         'corsheaders',
-        
+
         # Local apps
+        'apps.common',
         'apps.customers',
         'apps.products',
         'apps.orders',

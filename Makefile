@@ -1,5 +1,5 @@
 
-.PHONY: install dev front back migrate makemigrations shell test clean check db-up db-down db-logs
+.PHONY: install dev front back migrate makemigrations shell test clean db-up db-down db-logs seed
 
 PYTHON = back\.venv\Scripts\python.exe
 
@@ -42,6 +42,9 @@ shell:
 
 test:
 	$(PYTHON) back\manage.py test
+
+seed:
+	$(PYTHON) back\manage.py seed_data
 
 # Cleanup
 clean:
