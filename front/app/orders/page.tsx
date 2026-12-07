@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Sidebar from "@/components/Sidebar";
 import Link from "next/link";
+import Sidebar from "@/components/Sidebar";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import {
   Search,
@@ -11,6 +11,13 @@ import {
   Eye,
   ShoppingCart,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Phone,
+  CalendarDays,
+  User,
+  CreditCard,
 } from "lucide-react";
 
 type Order = {
@@ -69,7 +76,147 @@ const initialOrders: Order[] = [
     payment: "Paid",
     status: "Completed",
   },
+  {
+    id: "ORD-1029",
+    customer: "Mya Mya",
+    phone: "09 222333444",
+    date: "Dec 05, 2026",
+    amount: 95000,
+    payment: "Unpaid",
+    status: "Pending",
+  },
+  {
+    id: "ORD-1030",
+    customer: "Ko Ko",
+    phone: "09 444555666",
+    date: "Dec 04, 2026",
+    amount: 180000,
+    payment: "Paid",
+    status: "Shipping",
+  },
+  {
+    id: "ORD-1031",
+    customer: "Thiri",
+    phone: "09 777888999",
+    date: "Dec 04, 2026",
+    amount: 75000,
+    payment: "Partial",
+    status: "Processing",
+  },
+  {
+    id: "ORD-1032",
+    customer: "Nay Nay",
+    phone: "09 111222333",
+    date: "Dec 03, 2026",
+    amount: 320000,
+    payment: "Paid",
+    status: "Completed",
+  },
+  {
+    id: "ORD-1033",
+    customer: "Zaw Zaw",
+    phone: "09 555666777",
+    date: "Dec 03, 2026",
+    amount: 110000,
+    payment: "Unpaid",
+    status: "Cancelled",
+  },
+  {
+    id: "ORD-1034",
+    customer: "Ei Ei",
+    phone: "09 888999000",
+    date: "Dec 02, 2026",
+    amount: 210000,
+    payment: "Paid",
+    status: "Completed",
+  },
+  {
+    id: "ORD-1035",
+    customer: "Min Min",
+    phone: "09 333444555",
+    date: "Dec 02, 2026",
+    amount: 45000,
+    payment: "Partial",
+    status: "Pending",
+  },
 ];
+
+const translations = {
+  en: {
+    title: "Orders",
+    description: "Manage and track all customer orders.",
+    dashboard: "Dashboard",
+    create: "Create Order",
+    total: "Total Orders",
+    pending: "Pending Orders",
+    revenue: "Total Order Amount",
+    all: "All Orders",
+    search: "Search orders...",
+    allStatus: "All Status",
+    orderId: "Order ID",
+    customer: "Customer",
+    date: "Date",
+    amount: "Amount",
+    payment: "Payment",
+    status: "Status",
+    action: "Action",
+    found: "orders found",
+    noOrders: "No orders found",
+    paid: "Paid",
+    unpaid: "Unpaid",
+    partial: "Partial",
+    processing: "Processing",
+    shipping: "Shipping",
+    completed: "Completed",
+    cancelled: "Cancelled",
+    pendingLabel: "Pending",
+    detail: "Order Details",
+    phone: "Phone",
+    close: "Close",
+    showing: "Showing",
+    of: "of",
+    previous: "Previous",
+    next: "Next",
+    perPage: "per page",
+  },
+  my: {
+    title: "အော်ဒါများ",
+    description: "ဖောက်သည်အော်ဒါများကို စီမံခန့်ခွဲရန်",
+    dashboard: "ပင်မစာမျက်နှာ",
+    create: "အော်ဒါအသစ်",
+    total: "အော်ဒါစုစုပေါင်း",
+    pending: "စောင့်ဆိုင်းနေသောအော်ဒါ",
+    revenue: "အော်ဒါတန်ဖိုးစုစုပေါင်း",
+    all: "အော်ဒါအားလုံး",
+    search: "အော်ဒါရှာရန်...",
+    allStatus: "အခြေအနေအားလုံး",
+    orderId: "အော်ဒါနံပါတ်",
+    customer: "ဖောက်သည်",
+    date: "ရက်စွဲ",
+    amount: "ငွေပမာဏ",
+    payment: "ငွေပေးချေမှု",
+    status: "အခြေအနေ",
+    action: "လုပ်ဆောင်ချက်",
+    found: "ခု တွေ့ရှိသည်",
+    noOrders: "အော်ဒါမတွေ့ပါ",
+    paid: "ပေးချေပြီး",
+    unpaid: "မပေးချေရသေး",
+    partial: "တစ်စိတ်တစ်ပိုင်း",
+    processing: "လုပ်ဆောင်နေဆဲ",
+    shipping: "ပို့ဆောင်နေဆဲ",
+    completed: "ပြီးဆုံး",
+    cancelled: "ပယ်ဖျက်",
+    pendingLabel: "စောင့်ဆိုင်းဆဲ",
+    detail: "အော်ဒါအချက်အလက်",
+    phone: "ဖုန်း",
+    close: "ပိတ်ရန်",
+    showing: "ပြသနေသည်",
+    of: "စုစုပေါင်း",
+    previous: "နောက်သို့",
+    next: "ရှေ့သို့",
+    perPage: "ခု / စာမျက်နှာ",
+  },
+};
 
 const statusStyles: Record<string, string> = {
   Pending: "bg-amber-50 text-amber-800",
@@ -80,63 +227,6 @@ const statusStyles: Record<string, string> = {
   Paid: "bg-green-50 text-green-800",
   Unpaid: "bg-red-50 text-red-800",
   Partial: "bg-amber-50 text-amber-800",
-};
-
-const translations = {
-  en: {
-    dashboard: "Dashboard",
-    orders: "Orders",
-    description: "Manage and track all customer orders.",
-    create: "Create Order",
-    total: "Total Orders",
-    pending: "Pending Orders",
-    amount: "Total Order Amount",
-    all: "All Orders",
-    found: "orders found",
-    search: "Search orders...",
-    allStatus: "All Status",
-    orderId: "Order ID",
-    customer: "Customer",
-    date: "Date",
-    payment: "Payment",
-    status: "Status",
-    action: "Action",
-    noOrders: "No orders found",
-    paid: "Paid",
-    unpaid: "Unpaid",
-    partial: "Partial",
-    processing: "Processing",
-    shipping: "Shipping",
-    completed: "Completed",
-    cancelled: "Cancelled",
-  },
-  my: {
-    dashboard: "ပင်မစာမျက်နှာ",
-    orders: "အော်ဒါများ",
-    description: "ဖောက်သည်အော်ဒါများကို စီမံခန့်ခွဲရန်",
-    create: "အော်ဒါအသစ်",
-    total: "အော်ဒါစုစုပေါင်း",
-    pending: "စောင့်ဆိုင်းနေသောအော်ဒါ",
-    amount: "အော်ဒါတန်ဖိုးစုစုပေါင်း",
-    all: "အော်ဒါအားလုံး",
-    found: "ခု တွေ့ရှိသည်",
-    search: "အော်ဒါရှာရန်...",
-    allStatus: "အခြေအနေအားလုံး",
-    orderId: "အော်ဒါနံပါတ်",
-    customer: "ဖောက်သည်",
-    date: "ရက်စွဲ",
-    payment: "ငွေပေးချေမှု",
-    status: "အခြေအနေ",
-    action: "လုပ်ဆောင်ချက်",
-    noOrders: "အော်ဒါမတွေ့ပါ",
-    paid: "ပေးချေပြီး",
-    unpaid: "မပေးချေရသေး",
-    partial: "တစ်စိတ်တစ်ပိုင်း",
-    processing: "လုပ်ဆောင်နေဆဲ",
-    shipping: "ပို့ဆောင်နေဆဲ",
-    completed: "ပြီးဆုံး",
-    cancelled: "ပယ်ဖျက်",
-  },
 };
 
 function Badge({ value, label }: { value: string; label: string }) {
@@ -156,6 +246,9 @@ export default function OrdersPage() {
   const [orders] = useState(initialOrders);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("All");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
 
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => {
@@ -174,20 +267,43 @@ export default function OrdersPage() {
 
   const totalAmount = orders.reduce((sum, order) => sum + order.amount, 0);
 
+  const pendingCount = orders.filter(
+    (order) => order.status === "Pending",
+  ).length;
+
+  const totalPages = Math.ceil(filteredOrders.length / pageSize);
+
+  const paginatedOrders = filteredOrders.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
+  );
+
+  const startItem =
+    filteredOrders.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+
+  const endItem = Math.min(currentPage * pageSize, filteredOrders.length);
+
+  const pageNumbers = Array.from(
+    { length: totalPages },
+    (_, index) => index + 1,
+  );
+
   const statusLabel = (value: string) => {
     const labels: Record<string, string> = {
-      Paid: t.paid,
-      Unpaid: t.unpaid,
-      Partial: t.partial,
-      Pending: t.pending,
+      Pending: t.pendingLabel,
       Processing: t.processing,
       Shipping: t.shipping,
       Completed: t.completed,
       Cancelled: t.cancelled,
+      Paid: t.paid,
+      Unpaid: t.unpaid,
+      Partial: t.partial,
     };
 
     return labels[value] ?? value;
   };
+
+  const formatMoney = (amount: number) => amount.toLocaleString();
 
   return (
     <div className="flex min-h-screen w-full bg-[#f8f9fb]">
@@ -203,12 +319,10 @@ export default function OrdersPage() {
                   {t.dashboard}
                 </Link>
                 <span className="mx-2">/</span>
-                <span className="text-neutral-800">{t.orders}</span>
+                <span className="text-neutral-800">{t.title}</span>
               </div>
 
-              <h1 className="text-2xl font-bold tracking-tight text-neutral-950">
-                {t.orders}
-              </h1>
+              <h1 className="text-2xl font-bold text-neutral-950">{t.title}</h1>
 
               <p className="mt-1 text-sm text-neutral-600">{t.description}</p>
             </div>
@@ -233,14 +347,16 @@ export default function OrdersPage() {
                 {t.pending}
               </p>
               <p className="mt-3 text-2xl font-bold text-neutral-950">
-                {orders.filter((o) => o.status === "Pending").length}
+                {pendingCount}
               </p>
             </div>
 
             <div className="rounded-2xl border border-neutral-200 bg-white p-5">
-              <p className="text-sm font-medium text-neutral-600">{t.amount}</p>
+              <p className="text-sm font-medium text-neutral-600">
+                {t.revenue}
+              </p>
               <p className="mt-3 text-2xl font-bold text-neutral-950">
-                {totalAmount.toLocaleString()}
+                {formatMoney(totalAmount)}
                 <span className="ml-2 text-sm font-semibold text-neutral-600">
                   MMK
                 </span>
@@ -250,7 +366,7 @@ export default function OrdersPage() {
 
           {/* Orders Table */}
           <section className="w-full overflow-hidden rounded-2xl border border-neutral-200 bg-white">
-            {/* Table Header */}
+            {/* Toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 p-5">
               <div>
                 <h2 className="font-bold text-neutral-950">{t.all}</h2>
@@ -265,7 +381,10 @@ export default function OrdersPage() {
 
                   <input
                     value={search}
-                    onChange={(e) => setSearch(e.target.value)}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setCurrentPage(1);
+                    }}
                     placeholder={t.search}
                     className="w-36 bg-transparent text-sm text-neutral-900 outline-none placeholder:text-neutral-400 sm:w-48"
                   />
@@ -276,11 +395,14 @@ export default function OrdersPage() {
 
                   <select
                     value={status}
-                    onChange={(e) => setStatus(e.target.value)}
+                    onChange={(e) => {
+                      setStatus(e.target.value);
+                      setCurrentPage(1);
+                    }}
                     className="bg-transparent py-2.5 text-sm font-medium text-neutral-800 outline-none"
                   >
                     <option value="All">{t.allStatus}</option>
-                    <option value="Pending">{t.pending}</option>
+                    <option value="Pending">{t.pendingLabel}</option>
                     <option value="Processing">{t.processing}</option>
                     <option value="Shipping">{t.shipping}</option>
                     <option value="Completed">{t.completed}</option>
@@ -294,7 +416,7 @@ export default function OrdersPage() {
 
             {/* Table */}
             <div className="w-full overflow-x-auto">
-              <table className="w-full min-w-[850px] table-auto text-left text-sm">
+              <table className="w-full min-w-[850px] text-left text-sm">
                 <thead className="bg-neutral-50">
                   <tr className="border-b border-neutral-200">
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
@@ -322,21 +444,19 @@ export default function OrdersPage() {
                 </thead>
 
                 <tbody className="divide-y divide-neutral-100">
-                  {filteredOrders.map((order) => (
+                  {paginatedOrders.map((order) => (
                     <tr
                       key={order.id}
                       className="transition-colors hover:bg-orange-50/40"
                     >
-                      {/* Order ID */}
                       <td className="whitespace-nowrap px-5 py-5">
                         <span className="font-bold tracking-wide text-neutral-950">
                           {order.id}
                         </span>
                       </td>
 
-                      {/* Customer */}
                       <td className="px-5 py-5">
-                        <p className="font-semibold text-neutral-900">
+                        <p className="font-semibold text-neutral-950">
                           {order.customer}
                         </p>
                         <p className="mt-1 text-xs font-medium text-neutral-500">
@@ -344,22 +464,19 @@ export default function OrdersPage() {
                         </p>
                       </td>
 
-                      {/* Date */}
                       <td className="whitespace-nowrap px-5 py-5 font-medium text-neutral-700">
                         {order.date}
                       </td>
 
-                      {/* Amount */}
                       <td className="whitespace-nowrap px-5 py-5">
                         <span className="font-bold tabular-nums text-neutral-950">
-                          {order.amount.toLocaleString()}
+                          {formatMoney(order.amount)}
                         </span>
                         <span className="ml-1 text-xs font-semibold text-neutral-600">
                           MMK
                         </span>
                       </td>
 
-                      {/* Payment */}
                       <td className="px-5 py-5">
                         <Badge
                           value={order.payment}
@@ -367,7 +484,6 @@ export default function OrdersPage() {
                         />
                       </td>
 
-                      {/* Status */}
                       <td className="px-5 py-5">
                         <Badge
                           value={order.status}
@@ -375,9 +491,9 @@ export default function OrdersPage() {
                         />
                       </td>
 
-                      {/* Action */}
                       <td className="px-5 py-5 text-center">
                         <button
+                          onClick={() => setSelectedOrder(order)}
                           aria-label={`View ${order.id}`}
                           className="inline-flex rounded-lg p-2 text-neutral-600 transition hover:bg-orange-100 hover:text-orange-700"
                         >
@@ -404,9 +520,164 @@ export default function OrdersPage() {
                 </tbody>
               </table>
             </div>
+
+            {/* Pagination */}
+            <div className="flex flex-col gap-4 border-t border-neutral-200 bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-3 text-sm text-neutral-600">
+                <span>
+                  {t.showing}{" "}
+                  <strong className="text-neutral-950">
+                    {startItem}-{endItem}
+                  </strong>{" "}
+                  {t.of}{" "}
+                  <strong className="text-neutral-950">
+                    {filteredOrders.length}
+                  </strong>
+                </span>
+
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setCurrentPage(1);
+                  }}
+                  className="rounded-lg border border-neutral-300 bg-white px-2 py-1.5 text-sm text-neutral-800 outline-none"
+                >
+                  <option value={5}>5 {t.perPage}</option>
+                  <option value={10}>10 {t.perPage}</option>
+                  <option value={20}>20 {t.perPage}</option>
+                  <option value={50}>50 {t.perPage}</option>
+                </select>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1">
+                <button
+                  disabled={currentPage === 1}
+                  onClick={() => setCurrentPage((page) => page - 1)}
+                  className="flex items-center gap-1 rounded-lg border border-neutral-200 px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronLeft size={16} />
+                  <span className="hidden sm:inline">{t.previous}</span>
+                </button>
+
+                {pageNumbers.map((page) => (
+                  <button
+                    key={page}
+                    onClick={() => setCurrentPage(page)}
+                    className={`h-9 min-w-9 rounded-lg px-3 text-sm font-semibold transition ${
+                      currentPage === page
+                        ? "bg-orange-500 text-white"
+                        : "text-neutral-700 hover:bg-neutral-100"
+                    }`}
+                  >
+                    {page}
+                  </button>
+                ))}
+
+                <button
+                  disabled={currentPage >= totalPages || totalPages === 0}
+                  onClick={() => setCurrentPage((page) => page + 1)}
+                  className="flex items-center gap-1 rounded-lg border border-neutral-200 px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <span className="hidden sm:inline">{t.next}</span>
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            </div>
           </section>
         </div>
       </main>
+
+      {/* Order Detail Modal */}
+      {selectedOrder && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setSelectedOrder(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-5 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-neutral-950">{t.detail}</h2>
+
+              <button
+                onClick={() => setSelectedOrder(null)}
+                aria-label="Close"
+                className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="mb-5 rounded-xl bg-neutral-50 p-4">
+              <p className="text-xs font-medium text-neutral-500">
+                {t.orderId}
+              </p>
+              <p className="mt-1 text-xl font-bold text-neutral-950">
+                {selectedOrder.id}
+              </p>
+            </div>
+
+            <div className="space-y-4 text-sm">
+              <div className="flex items-center gap-3">
+                <User size={18} className="text-neutral-500" />
+                <div>
+                  <p className="text-xs text-neutral-500">{t.customer}</p>
+                  <p className="font-semibold text-neutral-950">
+                    {selectedOrder.customer}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <Phone size={18} className="text-neutral-500" />
+                <div>
+                  <p className="text-xs text-neutral-500">{t.phone}</p>
+                  <p className="font-semibold text-neutral-950">
+                    {selectedOrder.phone}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <CalendarDays size={18} className="text-neutral-500" />
+                <div>
+                  <p className="text-xs text-neutral-500">{t.date}</p>
+                  <p className="font-semibold text-neutral-950">
+                    {selectedOrder.date}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <CreditCard size={18} className="text-neutral-500" />
+                <div>
+                  <p className="text-xs text-neutral-500">{t.payment}</p>
+                  <Badge
+                    value={selectedOrder.payment}
+                    label={statusLabel(selectedOrder.payment)}
+                  />
+                </div>
+              </div>
+
+              <div className="border-t border-neutral-100 pt-4">
+                <p className="text-xs text-neutral-500">{t.amount}</p>
+                <p className="mt-1 text-xl font-bold text-neutral-950">
+                  {formatMoney(selectedOrder.amount)} MMK
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setSelectedOrder(null)}
+              className="mt-6 w-full rounded-xl bg-neutral-900 px-4 py-3 text-sm font-semibold text-white hover:bg-neutral-800"
+            >
+              {t.close}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
