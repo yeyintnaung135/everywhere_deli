@@ -1,0 +1,66 @@
+import json
+
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+
+class DocsAPITests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+    def _schema(self):
+        response = self.client.get(
+            "/api/v1/schema/",
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        content_type = response.get("Content-Type", "")
+        if "json" in content_type:
+            return json.loads(response.content)
+        import yaml
+
+        return yaml.safe_load(response.content)
+
+    def test_schema_returns_openapi_3(self):
+        schema = self._schema()
+        self.assertTrue(str(schema.get("openapi", "")).startswith("3"))
+        self.assertEqual(schema["info"]["title"], "EverywhereDeli API")
+        self.assertIn("BearerAuth", schema.get("components", {}).get("securitySchemes", {}))
+        bearer = schema["components"]["securitySchemes"]["BearerAuth"]
+        self.assertEqual(bearer["type"], "http")
+        self.assertEqual(bearer["scheme"], "bearer")
+
+    def test_login_is_documented_as_public(self):
+        schema = self._schema()
+        login = schema["paths"]["/api/v1/auth/login/"]["post"]
+        self.assertEqual(login.get("security"), [])
+        self.assertIn("Authentication", login.get("tags", []))
+        self.assertNotIn("BearerAuth", str(login.get("security")))
+
+        refresh = schema["paths"]["/api/v1/auth/refresh/"]["post"]
+        self.assertEqual(refresh.get("security"), [])
+
+        me = schema["paths"]["/api/v1/auth/me/"]["get"]
+        self.assertTrue(me.get("security"))
+        self.assertIn({"BearerAuth": []}, me["security"])
+
+        logout = schema["paths"]["/api/v1/auth/logout/"]["post"]
+        self.assertTrue(logout.get("security"))
+
+    def test_auth_endpoints_document_error_responses(self):
+        schema = self._schema()
+        login = schema["paths"]["/api/v1/auth/login/"]["post"]
+        for code in ("400", "401", "403", "404", "409", "500"):
+            self.assertIn(code, login["responses"])
+
+    def test_swagger_ui_loads(self):
+        response = self.client.get("/api/v1/docs/")
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8").lower()
+        self.assertIn("swagger", content)
+
+    def test_redoc_loads(self):
+        response = self.client.get("/api/v1/redoc/")
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8").lower()
+        self.assertIn("redoc", content)
