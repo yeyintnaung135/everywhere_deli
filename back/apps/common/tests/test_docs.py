@@ -61,6 +61,28 @@ class DocsAPITests(TestCase):
             self.assertIn(code, customers["responses"])
             self.assertIn(code, products["responses"])
 
+    def test_order_and_payment_endpoints_are_documented(self):
+        schema = self._schema()
+        orders = schema["paths"]["/api/v1/orders/"]["get"]
+        create_order = schema["paths"]["/api/v1/orders/"]["post"]
+        payments = schema["paths"]["/api/v1/orders/{order_id}/payments/"]["post"]
+        payment_list = schema["paths"]["/api/v1/payments/"]["get"]
+        self.assertIn("Orders", orders.get("tags", []))
+        self.assertIn("Orders", create_order.get("tags", []))
+        self.assertIn("Payments", payments.get("tags", []))
+        self.assertIn("Payments", payment_list.get("tags", []))
+        self.assertTrue(orders.get("security"))
+        self.assertIn({"BearerAuth": []}, orders["security"])
+        param_names = {item["name"] for item in orders.get("parameters", [])}
+        self.assertTrue({"search", "status", "payment_status", "page", "page_size"}.issubset(param_names))
+        for code in ("400", "401", "403", "404", "409", "500"):
+            self.assertIn(code, orders["responses"])
+            self.assertIn(code, create_order["responses"])
+            self.assertIn(code, payments["responses"])
+            self.assertIn(code, payment_list["responses"])
+        self.assertIn("/api/v1/orders/{order_id}/cancel/", schema["paths"])
+        self.assertIn("/api/v1/orders/{order_id}/status/", schema["paths"])
+
     def test_auth_endpoints_document_error_responses(self):
         schema = self._schema()
         login = schema["paths"]["/api/v1/auth/login/"]["post"]

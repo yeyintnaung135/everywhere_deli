@@ -283,6 +283,14 @@ SPECTACULAR_SETTINGS = {
     "COMPONENT_SPLIT_REQUEST": True,
     "ENUM_NAME_OVERRIDES": {
         "RoleEnum": "apps.common.models.Role.API_ROLE_CHOICES",
+        "OrderStatusEnum": "apps.orders.models.OrderStatus.choices",
+        "PaymentStatusEnum": "apps.payments.models.PaymentStatus.choices",
+        "PaymentMethodEnum": "apps.payments.models.PaymentMethod.choices",
+        "OrderPaymentStatusEnum": [
+            ("unpaid", "Unpaid"),
+            ("partial", "Partial"),
+            ("paid", "Paid"),
+        ],
     },
     "TAGS": [
         {"name": "Authentication", "description": "JWT login, refresh, logout, and current user"},

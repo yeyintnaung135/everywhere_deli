@@ -102,6 +102,21 @@ class CanManageCatalog(BasePermission):
         )
 
 
+class CanManageOrders(BasePermission):
+    """Allow Admin, Manager, and Staff to create or update orders and payments."""
+
+    message = "Admin, manager, or staff access is required to change orders or payments."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and user.is_active
+            and user_role(user) in {"admin", "manager", "staff"}
+        )
+
+
 class CanCreateUsers(BasePermission):
     """Allow Admins and Managers to create users within their hierarchy."""
 
