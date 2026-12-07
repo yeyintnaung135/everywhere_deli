@@ -20,6 +20,7 @@ front/coverage/
 mysql_data/
 
 # IDE
+.cursor/
 .vscode/
 
 # OS
