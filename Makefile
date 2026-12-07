@@ -1,4 +1,5 @@
-.PHONY: install dev front back migrate makemigrations shell test clean db-up db-down db-logs
+
+.PHONY: install dev front back migrate makemigrations shell test clean check db-up db-down db-logs
 
 PYTHON = back\.venv\Scripts\python.exe
 
@@ -7,12 +8,16 @@ install:
 	$(PYTHON) -m pip install -r back\requirements.txt
 	cd front && npm install
 
+dev:
+	make -j2 front back
+
 front:
 	cd front && npm run dev
 
 back:
-	back\.venv\Scripts\python.exe back\manage.py runserver
+	$(PYTHON) back\manage.py runserver
 
+# Database
 db-up:
 	docker compose up -d
 
@@ -22,14 +27,22 @@ db-down:
 db-logs:
 	docker compose logs -f mysql
 
+# Django
+check:
+	$(PYTHON) back\manage.py check
+
 migrate:
-	back\.venv\Scripts\python.exe back\manage.py migrate
+	$(PYTHON) back\manage.py migrate
 
 makemigrations:
-	back\.venv\Scripts\python.exe back\manage.py makemigrations
+	$(PYTHON) back\manage.py makemigrations
 
 shell:
-	back\.venv\Scripts\python.exe back\manage.py shell
+	$(PYTHON) back\manage.py shell
 
 test:
-	back\.venv\Scripts\python.exe back\manage.py test
+	$(PYTHON) back\manage.py test
+
+# Cleanup
+clean:
+	powershell -Command "Get-ChildItem back -Filter __pycache__ -Recurse -Directory | Remove-Item -Recurse -Force"
