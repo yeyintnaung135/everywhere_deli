@@ -87,6 +87,21 @@ class IsStaffOrAdmin(BasePermission):
         )
 
 
+class CanManageCatalog(BasePermission):
+    """Allow Admin, Manager, and Staff to create, update, or delete catalog records."""
+
+    message = "Admin, manager, or staff access is required to change customers or products."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and user.is_active
+            and user_role(user) in {"admin", "manager", "staff"}
+        )
+
+
 class CanCreateUsers(BasePermission):
     """Allow Admins and Managers to create users within their hierarchy."""
 

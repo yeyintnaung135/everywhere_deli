@@ -47,6 +47,20 @@ class DocsAPITests(TestCase):
         logout = schema["paths"]["/api/v1/auth/logout/"]["post"]
         self.assertTrue(logout.get("security"))
 
+    def test_customer_and_product_endpoints_are_documented(self):
+        schema = self._schema()
+        customers = schema["paths"]["/api/v1/customers/"]["get"]
+        products = schema["paths"]["/api/v1/products/"]["post"]
+        self.assertIn("Customers", customers.get("tags", []))
+        self.assertIn("Products", products.get("tags", []))
+        self.assertTrue(customers.get("security"))
+        self.assertIn({"BearerAuth": []}, customers["security"])
+        param_names = {item["name"] for item in customers.get("parameters", [])}
+        self.assertTrue({"search", "is_active", "page", "page_size"}.issubset(param_names))
+        for code in ("400", "401", "403", "404", "409", "500"):
+            self.assertIn(code, customers["responses"])
+            self.assertIn(code, products["responses"])
+
     def test_auth_endpoints_document_error_responses(self):
         schema = self._schema()
         login = schema["paths"]["/api/v1/auth/login/"]["post"]
