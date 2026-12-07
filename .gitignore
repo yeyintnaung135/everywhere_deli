@@ -1,0 +1,16 @@
+# Frontend
+front/node_modules/
+front/.next/
+front/.env*
+!front/.env.example
+
+# Backend
+backend/.venv/
+backend/__pycache__/
+backend/.env
+backend/*.pyc
+
+# Common
+.DS_Store
+.idea/
+.vscode/
