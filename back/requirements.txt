@@ -1,0 +1,6 @@
+
+Django
+djangorestframework
+PyMySQL
+django-cors-headers
+python-dotenv

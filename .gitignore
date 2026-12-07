@@ -1,16 +1,25 @@
-# Frontend
+# Python
+back/.venv/
+back/__pycache__/
+back/*.py[cod]
+back/.env
+
+# Next.js
 front/node_modules/
 front/.next/
-front/.env*
-!front/.env.example
+front/out/
 
-# Backend
-backend/.venv/
-backend/__pycache__/
-backend/.env
-backend/*.pyc
+# Environment
+.env
+.env.*
+!.env.example
 
-# Common
-.DS_Store
-.idea/
+# Docker
+mysql_data/
+
+# IDE
 .vscode/
+
+# OS
+.DS_Store
+Thumbs.db
