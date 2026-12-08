@@ -1,4 +1,4 @@
-# HopoeDepoe Deli
+# HopohDepoh Deli
 
 ## Tech Stack
 
