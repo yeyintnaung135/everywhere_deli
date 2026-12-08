@@ -149,6 +149,67 @@ export async function createOrder(
   return mapOrder(data);
 }
 
+export type UpdateOrderInput = {
+  cash_paid_at?: string | null;
+  cash_paid_amount?: string;
+  royal_amount?: string;
+  royal_receive_date?: string | null;
+  royal_payment_status?: string;
+  royal_receive_amount?: string;
+  note?: string;
+};
+
+export async function getOrderDetail(orderId: number): Promise<ApiOrder> {
+  const { data } = await api<ApiOrder>(`/orders/${orderId}/`);
+  return data;
+}
+
+export async function getOrder(orderId: number): Promise<OrderRow> {
+  return mapOrder(await getOrderDetail(orderId));
+}
+
+export async function updateOrder(
+  orderId: number,
+  input: UpdateOrderInput,
+): Promise<OrderRow> {
+  const payload: Record<string, unknown> = {};
+
+  if ("cash_paid_at" in input) {
+    payload.cash_paid_at = input.cash_paid_at || null;
+  }
+
+  if (input.cash_paid_amount != null && input.cash_paid_amount !== "") {
+    payload.cash_paid_amount = input.cash_paid_amount;
+  }
+
+  if (input.royal_amount != null && input.royal_amount !== "") {
+    payload.royal_amount = input.royal_amount;
+  }
+
+  if ("royal_receive_date" in input) {
+    payload.royal_receive_date = input.royal_receive_date || null;
+  }
+
+  if (input.royal_payment_status != null) {
+    payload.royal_payment_status = input.royal_payment_status;
+  }
+
+  if (input.royal_receive_amount != null && input.royal_receive_amount !== "") {
+    payload.royal_receive_amount = input.royal_receive_amount;
+  }
+
+  if (input.note != null) {
+    payload.note = input.note;
+  }
+
+  const { data } = await api<ApiOrder>(`/orders/${orderId}/`, {
+    method: "PATCH",
+    json: payload,
+  });
+
+  return mapOrder(data);
+}
+
 export async function countOrders(
   params: Omit<ListOrdersParams, "page" | "pageSize"> = {},
 ): Promise<number> {

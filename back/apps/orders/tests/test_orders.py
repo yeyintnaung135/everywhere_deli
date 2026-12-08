@@ -117,6 +117,7 @@ class OrderAPITests(TestCase):
         self.assertEqual(data["status"], OrderStatus.PENDING)
         self.assertEqual(data["shop"]["name"], "Ezee Hub")
         self.assertEqual(data["customer"]["phone2"], "09444444444")
+        self.assertEqual(data["pickup_date"], "2026-11-02")
         self.assertEqual(data["original_amount"], "40800.00")
         self.assertEqual(data["delivery_fee"], "4500.00")
         self.assertEqual(data["total_amount"], "45300.00")
@@ -124,6 +125,48 @@ class OrderAPITests(TestCase):
         self.assertEqual(data["fulfillment_channel"], "delivery")
         self.assertEqual(data["items"], [])
         self.assertEqual(data["payment_status"], "unpaid")
+
+    def test_create_requires_shop_and_customer(self):
+        self._auth("staff_user")
+        missing_shop = self.client.post(
+            "/api/v1/orders/",
+            {
+                "customer": self.customer.id,
+                "original_amount": "1000.00",
+                "delivery_fee": "500.00",
+            },
+            format="json",
+        )
+        self.assertEqual(missing_shop.status_code, 400)
+
+        missing_customer = self.client.post(
+            "/api/v1/orders/",
+            {
+                "shop": self.shop.id,
+                "original_amount": "1000.00",
+                "delivery_fee": "500.00",
+            },
+            format="json",
+        )
+        self.assertEqual(missing_customer.status_code, 400)
+
+    def test_create_uses_explicit_total_amount(self):
+        self._auth("staff_user")
+        response = self._create_courier_job(
+            payment_type="package_only",
+            fulfillment_channel="freelance",
+            total_amount="50000.00",
+        )
+        self.assertEqual(response.status_code, 201)
+        data = response.data["data"]
+        self.assertEqual(data["payment_type"], "package_only")
+        self.assertEqual(data["fulfillment_channel"], "freelance")
+        self.assertEqual(data["total_amount"], "50000.00")
+
+    def test_create_rejects_empty_items_array(self):
+        self._auth("staff_user")
+        response = self._create_courier_job(items=[])
+        self.assertEqual(response.status_code, 400)
 
     def test_create_rejects_inactive_shop_and_customer(self):
         self._auth("staff_user")
@@ -175,6 +218,14 @@ class OrderAPITests(TestCase):
         channel = self.client.get("/api/v1/orders/", {"fulfillment_channel": "delivery"})
         self.assertTrue(
             all(item["fulfillment_channel"] == "delivery" for item in channel.data["data"])
+        )
+
+        by_shop = self.client.get("/api/v1/orders/", {"shop": self.shop.id})
+        self.assertTrue(all(item["shop"]["id"] == self.shop.id for item in by_shop.data["data"]))
+
+        by_pay = self.client.get("/api/v1/orders/", {"payment_type": "cash_paid"})
+        self.assertTrue(
+            all(item["payment_type"] == "cash_paid" for item in by_pay.data["data"])
         )
 
         unpaid = self.client.get("/api/v1/orders/", {"payment_status": "unpaid"})
@@ -258,6 +309,31 @@ class OrderAPITests(TestCase):
         self.assertEqual(data["total_amount"], "55000.00")
         self.assertEqual(data["fulfillment_channel"], "royal")
         self.assertEqual(data["payment_type"], "deli_chgs_only")
+
+    def test_settlement_fields_can_be_patched(self):
+        self._auth("staff_user")
+        created = self._create_courier_job(fulfillment_channel="royal")
+        order_id = created.data["data"]["id"]
+        updated = self.client.patch(
+            f"/api/v1/orders/{order_id}/",
+            {
+                "cash_paid_at": "2026-12-08",
+                "cash_paid_amount": "40800.00",
+                "royal_amount": "45300.00",
+                "royal_receive_date": "2026-12-09",
+                "royal_payment_status": "received",
+                "royal_receive_amount": "45000.00",
+            },
+            format="json",
+        )
+        self.assertEqual(updated.status_code, 200)
+        data = updated.data["data"]
+        self.assertEqual(data["cash_paid_at"], "2026-12-08")
+        self.assertEqual(data["cash_paid_amount"], "40800.00")
+        self.assertEqual(data["royal_amount"], "45300.00")
+        self.assertEqual(data["royal_receive_date"], "2026-12-09")
+        self.assertEqual(data["royal_payment_status"], "received")
+        self.assertEqual(data["royal_receive_amount"], "45000.00")
 
     def test_charge_edits_blocked_once_shipping(self):
         self._auth("staff_user")

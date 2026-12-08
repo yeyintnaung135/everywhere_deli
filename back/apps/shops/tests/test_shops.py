@@ -2,8 +2,12 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
+from decimal import Decimal
+
 from apps.common.models import Role
 from apps.common.services import ensure_default_roles
+from apps.customers.models import Customer
+from apps.orders.models import Order
 from apps.shops.models import Shop
 
 User = get_user_model()
@@ -123,6 +127,23 @@ class ShopAPITests(TestCase):
         response = self.client.delete(f"/api/v1/shops/{self.shop.id}/")
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Shop.objects.filter(pk=self.shop.id).exists())
+
+    def test_delete_shop_with_orders_returns_409(self):
+        customer = Customer.objects.create(name="Receiver", phone="09777777777")
+        Order.objects.create(
+            order_number="ED-SHOP-0001",
+            shop=self.shop,
+            customer=customer,
+            status="pending",
+            original_amount=Decimal("1000.00"),
+            subtotal=Decimal("1000.00"),
+            total_amount=Decimal("1000.00"),
+        )
+        self._auth("staff_user")
+        response = self.client.delete(f"/api/v1/shops/{self.shop.id}/")
+        self.assertEqual(response.status_code, 409)
+        self.assertFalse(response.data["success"])
+        self.assertTrue(Shop.objects.filter(pk=self.shop.id).exists())
 
     def test_missing_shop_returns_404_envelope(self):
         self._auth("staff_user")

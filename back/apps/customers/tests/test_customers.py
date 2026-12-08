@@ -72,6 +72,34 @@ class CustomerAPITests(TestCase):
         self.assertEqual(detail.status_code, 200)
         self.assertEqual(detail.data["data"]["name"], "Su Su")
 
+    def test_staff_can_create_and_search_customer_phone2(self):
+        self._auth("staff_user")
+        created = self.client.post(
+            "/api/v1/customers/",
+            {
+                "name": "Receiver Two",
+                "phone": "09555555555",
+                "phone2": "09666666666",
+                "address": "Tamwe",
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.data["data"]["phone2"], "09666666666")
+
+        patched = self.client.patch(
+            f"/api/v1/customers/{created.data['data']['id']}/",
+            {"phone2": "09777777777"},
+            format="json",
+        )
+        self.assertEqual(patched.status_code, 200)
+        self.assertEqual(patched.data["data"]["phone2"], "09777777777")
+
+        search = self.client.get("/api/v1/customers/", {"search": "09777777777"})
+        self.assertEqual(search.status_code, 200)
+        names = [item["name"] for item in search.data["data"]]
+        self.assertIn("Receiver Two", names)
+
     def test_delivery_staff_can_read_but_cannot_write(self):
         self._auth("delivery_user")
         listed = self.client.get("/api/v1/customers/")

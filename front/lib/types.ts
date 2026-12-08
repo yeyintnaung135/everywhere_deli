@@ -66,6 +66,27 @@ export type ApiOrderStatus =
 
 export type ApiPaymentStatus = "unpaid" | "partial" | "paid";
 
+export type ApiPaymentMethod = "cash" | "kpay" | "aya_pay";
+
+export type ApiPaymentRecordStatus =
+  | "pending"
+  | "completed"
+  | "failed"
+  | "refunded";
+
+export type ApiPayment = {
+  id: number;
+  order: number;
+  order_number: string;
+  amount: string;
+  method: ApiPaymentMethod;
+  status: ApiPaymentRecordStatus;
+  reference_number: string;
+  note: string;
+  paid_at: string | null;
+  created_at: string;
+};
+
 export type ApiOrderCustomer = {
   id: number;
   name: string;
@@ -122,9 +143,16 @@ export type ApiOrder = {
   total_paid: string;
   remaining_balance: string;
   payment_status: ApiPaymentStatus;
+  cash_paid_at?: string | null;
+  cash_paid_amount?: string;
+  royal_amount?: string;
+  royal_receive_date?: string | null;
+  royal_payment_status?: string;
+  royal_receive_amount?: string;
   note: string;
   created_at: string;
   updated_at: string;
+  payments?: ApiPayment[];
 };
 
 export type CustomerStatus = "Active" | "Inactive";
@@ -163,11 +191,19 @@ export type OrderRow = {
   originalAmount: number;
   deliveryFee: number;
   amount: number;
+  totalPaid: number;
+  remainingBalance: number;
   paymentType: ApiOrderPaymentType;
   channel: ApiFulfillmentChannel;
   payment: OrderPayment;
   status: OrderStatusLabel;
   note: string;
+  cashPaidAt: string;
+  cashPaidAmount: number;
+  royalAmount: number;
+  royalReceiveDate: string;
+  royalPaymentStatus: string;
+  royalReceiveAmount: number;
 };
 
 function formatDisplayDate(iso: string): string {
@@ -237,11 +273,23 @@ export function mapOrder(order: ApiOrder): OrderRow {
     originalAmount: Number(order.original_amount) || 0,
     deliveryFee: Number(order.delivery_fee) || 0,
     amount: Number(order.total_amount) || 0,
+    totalPaid: Number(order.total_paid) || 0,
+    remainingBalance: Number(order.remaining_balance) || 0,
     paymentType: order.payment_type ?? "cash_paid",
     channel: order.fulfillment_channel ?? "delivery",
     payment: mapPaymentStatus(order.payment_status),
     status: mapOrderStatus(order.status),
     note: order.note?.trim() || "",
+    cashPaidAt: order.cash_paid_at
+      ? formatDisplayDate(`${order.cash_paid_at}T00:00:00`)
+      : "—",
+    cashPaidAmount: Number(order.cash_paid_amount) || 0,
+    royalAmount: Number(order.royal_amount) || 0,
+    royalReceiveDate: order.royal_receive_date
+      ? formatDisplayDate(`${order.royal_receive_date}T00:00:00`)
+      : "—",
+    royalPaymentStatus: order.royal_payment_status?.trim() || "",
+    royalReceiveAmount: Number(order.royal_receive_amount) || 0,
   };
 }
 
