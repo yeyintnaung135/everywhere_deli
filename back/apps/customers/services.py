@@ -4,10 +4,11 @@ from apps.customers.models import Customer
 
 
 @transaction.atomic
-def create_customer(*, name, phone, address="", note="", is_active=True):
+def create_customer(*, name, phone, phone2="", address="", note="", is_active=True):
     return Customer.objects.create(
         name=name,
         phone=phone,
+        phone2=phone2 or "",
         address=address or "",
         note=note or "",
         is_active=is_active,

@@ -9,6 +9,7 @@ from apps.common.services import ensure_default_roles
 from apps.customers.models import Customer
 from apps.orders.models import Order, OrderStatus
 from apps.products.models import Product
+from apps.shops.models import Shop
 
 User = get_user_model()
 PASSWORD = "StrongPass123!"
@@ -33,7 +34,17 @@ class OrderAPITests(TestCase):
         self.client = APIClient()
         self.staff = make_user("staff_user", Role.STAFF)
         self.delivery = make_user("delivery_user", Role.DELIVERY_STAFF)
-        self.customer = Customer.objects.create(name="Aung Aung", phone="09111111111")
+        self.shop = Shop.objects.create(name="Ezee Hub", phone="09999999999")
+        self.inactive_shop = Shop.objects.create(
+            name="Closed OS",
+            phone="09888888888",
+            is_active=False,
+        )
+        self.customer = Customer.objects.create(
+            name="Aung Aung",
+            phone="09111111111",
+            phone2="09444444444",
+        )
         self.inactive_customer = Customer.objects.create(
             name="Inactive",
             phone="09222222222",
@@ -64,8 +75,23 @@ class OrderAPITests(TestCase):
         )
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['data']['access']}")
 
-    def _create_order(self, **overrides):
+    def _create_courier_job(self, **overrides):
         payload = {
+            "shop": self.shop.id,
+            "customer": self.customer.id,
+            "pickup_date": "2026-11-02",
+            "original_amount": "40800.00",
+            "delivery_fee": "4500.00",
+            "payment_type": "cash_paid",
+            "fulfillment_channel": "delivery",
+            "note": "Courier job",
+        }
+        payload.update(overrides)
+        return self.client.post("/api/v1/orders/", payload, format="json")
+
+    def _create_legacy_order(self, **overrides):
+        payload = {
+            "shop": self.shop.id,
             "customer": self.customer.id,
             "items": [
                 {"product": self.cola.id, "quantity": "2.00"},
@@ -73,7 +99,7 @@ class OrderAPITests(TestCase):
             ],
             "discount_amount": "500.00",
             "delivery_fee": "2000.00",
-            "note": "API order",
+            "note": "Legacy items order",
         }
         payload.update(overrides)
         return self.client.post("/api/v1/orders/", payload, format="json")
@@ -82,59 +108,125 @@ class OrderAPITests(TestCase):
         response = self.client.get("/api/v1/orders/")
         self.assertEqual(response.status_code, 401)
 
-    def test_create_calculates_decimal_totals(self):
+    def test_create_courier_job_without_items(self):
         self._auth("staff_user")
-        response = self._create_order()
+        response = self._create_courier_job()
         self.assertEqual(response.status_code, 201)
         data = response.data["data"]
         self.assertTrue(data["order_number"].startswith("ED-"))
         self.assertEqual(data["status"], OrderStatus.PENDING)
+        self.assertEqual(data["shop"]["name"], "Ezee Hub")
+        self.assertEqual(data["customer"]["phone2"], "09444444444")
+        self.assertEqual(data["pickup_date"], "2026-11-02")
+        self.assertEqual(data["original_amount"], "40800.00")
+        self.assertEqual(data["delivery_fee"], "4500.00")
+        self.assertEqual(data["total_amount"], "45300.00")
+        self.assertEqual(data["payment_type"], "cash_paid")
+        self.assertEqual(data["fulfillment_channel"], "delivery")
+        self.assertEqual(data["items"], [])
+        self.assertEqual(data["payment_status"], "unpaid")
+
+    def test_create_requires_shop_and_customer(self):
+        self._auth("staff_user")
+        missing_shop = self.client.post(
+            "/api/v1/orders/",
+            {
+                "customer": self.customer.id,
+                "original_amount": "1000.00",
+                "delivery_fee": "500.00",
+            },
+            format="json",
+        )
+        self.assertEqual(missing_shop.status_code, 400)
+
+        missing_customer = self.client.post(
+            "/api/v1/orders/",
+            {
+                "shop": self.shop.id,
+                "original_amount": "1000.00",
+                "delivery_fee": "500.00",
+            },
+            format="json",
+        )
+        self.assertEqual(missing_customer.status_code, 400)
+
+    def test_create_uses_explicit_total_amount(self):
+        self._auth("staff_user")
+        response = self._create_courier_job(
+            payment_type="package_only",
+            fulfillment_channel="freelance",
+            total_amount="50000.00",
+        )
+        self.assertEqual(response.status_code, 201)
+        data = response.data["data"]
+        self.assertEqual(data["payment_type"], "package_only")
+        self.assertEqual(data["fulfillment_channel"], "freelance")
+        self.assertEqual(data["total_amount"], "50000.00")
+
+    def test_create_rejects_empty_items_array(self):
+        self._auth("staff_user")
+        response = self._create_courier_job(items=[])
+        self.assertEqual(response.status_code, 400)
+
+    def test_create_rejects_inactive_shop_and_customer(self):
+        self._auth("staff_user")
+        inactive_shop = self._create_courier_job(shop=self.inactive_shop.id)
+        self.assertEqual(inactive_shop.status_code, 400)
+        inactive_customer = self._create_courier_job(customer=self.inactive_customer.id)
+        self.assertEqual(inactive_customer.status_code, 400)
+
+    def test_create_legacy_items_still_works(self):
+        self._auth("staff_user")
+        response = self._create_legacy_order()
+        self.assertEqual(response.status_code, 201)
+        data = response.data["data"]
         self.assertEqual(data["subtotal"], "5500.00")
         self.assertEqual(data["discount_amount"], "500.00")
         self.assertEqual(data["delivery_fee"], "2000.00")
         self.assertEqual(data["total_amount"], "7000.00")
-        self.assertEqual(data["total_paid"], "0.00")
-        self.assertEqual(data["remaining_balance"], "7000.00")
-        self.assertEqual(data["payment_status"], "unpaid")
         self.assertEqual(len(data["items"]), 2)
-        self.assertEqual(data["items"][0]["unit_price"], "1500.00")
-        self.assertEqual(data["items"][0]["subtotal"], "3000.00")
 
-    def test_create_rejects_inactive_customer_and_product(self):
+    def test_create_rejects_inactive_product_on_legacy_items(self):
         self._auth("staff_user")
-        inactive_customer = self._create_order(customer=self.inactive_customer.id)
-        self.assertEqual(inactive_customer.status_code, 400)
-        inactive_product = self._create_order(
-            items=[{"product": self.inactive_product.id, "quantity": "1.00"}]
+        response = self._create_legacy_order(
+            items=[{"product": self.inactive_product.id, "quantity": "1.00"}],
+            discount_amount="0.00",
         )
-        self.assertEqual(inactive_product.status_code, 400)
-
-    def test_discount_cannot_exceed_subtotal(self):
-        self._auth("staff_user")
-        response = self._create_order(discount_amount="6000.00")
         self.assertEqual(response.status_code, 400)
-        self.assertIn("discount_amount", response.data["errors"])
 
     def test_delivery_staff_can_read_but_cannot_create(self):
         self._auth("staff_user")
-        created = self._create_order()
+        created = self._create_courier_job()
         order_id = created.data["data"]["id"]
         self._auth("delivery_user")
         listed = self.client.get("/api/v1/orders/")
         self.assertEqual(listed.status_code, 200)
         detail = self.client.get(f"/api/v1/orders/{order_id}/")
         self.assertEqual(detail.status_code, 200)
-        blocked = self._create_order()
+        blocked = self._create_courier_job()
         self.assertEqual(blocked.status_code, 403)
 
     def test_search_filter_and_pagination(self):
         self._auth("staff_user")
-        created = self._create_order()
+        created = self._create_courier_job()
         order_number = created.data["data"]["order_number"]
-        search = self.client.get("/api/v1/orders/", {"search": "Aung"})
+        search = self.client.get("/api/v1/orders/", {"search": "Ezee"})
         self.assertEqual(search.status_code, 200)
         numbers = [item["order_number"] for item in search.data["data"]]
         self.assertIn(order_number, numbers)
+
+        channel = self.client.get("/api/v1/orders/", {"fulfillment_channel": "delivery"})
+        self.assertTrue(
+            all(item["fulfillment_channel"] == "delivery" for item in channel.data["data"])
+        )
+
+        by_shop = self.client.get("/api/v1/orders/", {"shop": self.shop.id})
+        self.assertTrue(all(item["shop"]["id"] == self.shop.id for item in by_shop.data["data"]))
+
+        by_pay = self.client.get("/api/v1/orders/", {"payment_type": "cash_paid"})
+        self.assertTrue(
+            all(item["payment_type"] == "cash_paid" for item in by_pay.data["data"])
+        )
 
         unpaid = self.client.get("/api/v1/orders/", {"payment_status": "unpaid"})
         self.assertTrue(all(item["payment_status"] == "unpaid" for item in unpaid.data["data"]))
@@ -145,7 +237,7 @@ class OrderAPITests(TestCase):
 
     def test_status_workflow_and_cancel_rules(self):
         self._auth("staff_user")
-        created = self._create_order()
+        created = self._create_courier_job()
         order_id = created.data["data"]["id"]
 
         skipped = self.client.post(
@@ -190,34 +282,62 @@ class OrderAPITests(TestCase):
 
     def test_cancel_allowed_before_shipping(self):
         self._auth("staff_user")
-        created = self._create_order()
+        created = self._create_courier_job()
         order_id = created.data["data"]["id"]
         cancelled = self.client.post(f"/api/v1/orders/{order_id}/cancel/")
         self.assertEqual(cancelled.status_code, 200)
         self.assertEqual(cancelled.data["data"]["status"], "cancelled")
 
-    def test_item_edits_recalculate_totals_before_shipping(self):
+    def test_courier_charge_edits_before_shipping(self):
         self._auth("staff_user")
-        created = self._create_order()
+        created = self._create_courier_job()
         order_id = created.data["data"]["id"]
         updated = self.client.patch(
             f"/api/v1/orders/{order_id}/",
             {
-                "items": [{"product": self.cola.id, "quantity": "3.00"}],
-                "discount_amount": "0.00",
-                "delivery_fee": "1000.00",
+                "original_amount": "50000.00",
+                "delivery_fee": "5000.00",
+                "fulfillment_channel": "royal",
+                "payment_type": "deli_chgs_only",
             },
             format="json",
         )
         self.assertEqual(updated.status_code, 200)
         data = updated.data["data"]
-        self.assertEqual(data["subtotal"], "4500.00")
-        self.assertEqual(data["total_amount"], "5500.00")
-        self.assertEqual(len(data["items"]), 1)
+        self.assertEqual(data["original_amount"], "50000.00")
+        self.assertEqual(data["delivery_fee"], "5000.00")
+        self.assertEqual(data["total_amount"], "55000.00")
+        self.assertEqual(data["fulfillment_channel"], "royal")
+        self.assertEqual(data["payment_type"], "deli_chgs_only")
 
-    def test_item_edits_blocked_once_shipping(self):
+    def test_settlement_fields_can_be_patched(self):
         self._auth("staff_user")
-        created = self._create_order()
+        created = self._create_courier_job(fulfillment_channel="royal")
+        order_id = created.data["data"]["id"]
+        updated = self.client.patch(
+            f"/api/v1/orders/{order_id}/",
+            {
+                "cash_paid_at": "2026-12-08",
+                "cash_paid_amount": "40800.00",
+                "royal_amount": "45300.00",
+                "royal_receive_date": "2026-12-09",
+                "royal_payment_status": "received",
+                "royal_receive_amount": "45000.00",
+            },
+            format="json",
+        )
+        self.assertEqual(updated.status_code, 200)
+        data = updated.data["data"]
+        self.assertEqual(data["cash_paid_at"], "2026-12-08")
+        self.assertEqual(data["cash_paid_amount"], "40800.00")
+        self.assertEqual(data["royal_amount"], "45300.00")
+        self.assertEqual(data["royal_receive_date"], "2026-12-09")
+        self.assertEqual(data["royal_payment_status"], "received")
+        self.assertEqual(data["royal_receive_amount"], "45000.00")
+
+    def test_charge_edits_blocked_once_shipping(self):
+        self._auth("staff_user")
+        created = self._create_courier_job()
         order_id = created.data["data"]["id"]
         for status_name in ("confirmed", "processing", "shipping"):
             response = self.client.post(
@@ -228,7 +348,7 @@ class OrderAPITests(TestCase):
             self.assertEqual(response.status_code, 200)
         blocked = self.client.patch(
             f"/api/v1/orders/{order_id}/",
-            {"items": [{"product": self.cola.id, "quantity": "1.00"}]},
+            {"delivery_fee": "1000.00"},
             format="json",
         )
         self.assertEqual(blocked.status_code, 409)

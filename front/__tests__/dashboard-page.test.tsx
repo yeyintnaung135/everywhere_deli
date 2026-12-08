@@ -8,14 +8,24 @@ import { renderWithLanguage } from "./test-utils";
 const recentOrder: ApiOrder = {
   id: 1,
   order_number: "ORD-1024",
+  shop: {
+    id: 1,
+    name: "Ezee Hub",
+    phone: "09999999999",
+    is_active: true,
+  },
   customer: {
     id: 1,
     name: "Aung Aung",
     phone: "09 123456789",
     is_active: true,
   },
+  pickup_date: "2026-11-02",
   status: "completed",
+  payment_type: "cash_paid",
+  fulfillment_channel: "delivery",
   items: [],
+  original_amount: "125000.00",
   subtotal: "125000.00",
   discount_amount: "0.00",
   delivery_fee: "0.00",
@@ -100,13 +110,13 @@ describe("DashboardPage", () => {
     renderWithLanguage(<DashboardPage />);
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "Overview" }),
+      screen.getByRole("heading", { level: 1, name: "ခြုံငုံသုံးသပ်ချက်" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Total Orders")).toBeInTheDocument();
+    expect(screen.getByText("အော်ဒါစုစုပေါင်း")).toBeInTheDocument();
     expect(await screen.findByText("1,284")).toBeInTheDocument();
-    expect(screen.getByText("Recent Orders")).toBeInTheDocument();
+    expect(screen.getByText("နောက်ဆုံးအော်ဒါများ")).toBeInTheDocument();
     expect(await screen.findByText("ORD-1024")).toBeInTheDocument();
-    expect(screen.getByText("Welcome back, Admin User")).toBeInTheDocument();
+    expect(screen.getByText("မင်္ဂလာပါ၊ Admin User")).toBeInTheDocument();
   });
 
   it("links recent orders to the orders page", async () => {
@@ -116,9 +126,8 @@ describe("DashboardPage", () => {
       expect(listOrders).toHaveBeenCalled();
     });
 
-    expect(screen.getByRole("link", { name: "View all" })).toHaveAttribute(
-      "href",
-      "/orders",
-    );
+    expect(
+      screen.getByRole("link", { name: "အားလုံးကြည့်ရန်" }),
+    ).toHaveAttribute("href", "/orders");
   });
 });

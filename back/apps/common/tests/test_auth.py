@@ -340,15 +340,28 @@ class UserRoleAPITests(TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
-    def test_cannot_create_admin_through_api(self):
+    def test_admin_can_create_admin(self):
         self._auth("admin_user")
         response = self.client.post(
             "/api/v1/users/",
             {"username": "another_admin", "password": PASSWORD, "role": "admin"},
             format="json",
         )
-        self.assertEqual(response.status_code, 400)
-        self.assertFalse(User.objects.filter(username="another_admin").exists())
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["data"]["role"], "admin")
+        created = User.objects.get(username="another_admin")
+        self.assertEqual(created.role.name, "admin")
+        self.assertTrue(created.is_superuser)
+
+    def test_manager_cannot_create_admin(self):
+        self._auth("manager_user")
+        response = self.client.post(
+            "/api/v1/users/",
+            {"username": "blocked_admin", "password": PASSWORD, "role": "admin"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(User.objects.filter(username="blocked_admin").exists())
 
     def test_list_roles(self):
         self._auth("staff_user")

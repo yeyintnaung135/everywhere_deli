@@ -4,10 +4,17 @@ from rest_framework import serializers
 
 from apps.common.validators import clean_plain_text
 from apps.customers.models import Customer
-from apps.orders.models import Order, OrderItem, OrderStatus
+from apps.orders.models import (
+    FulfillmentChannel,
+    Order,
+    OrderItem,
+    OrderPaymentType,
+    OrderStatus,
+)
 from apps.orders.selectors import PAYMENT_PAID, PAYMENT_PARTIAL, PAYMENT_UNPAID
 from apps.payments.models import Payment
 from apps.products.models import Product
+from apps.shops.models import Shop
 
 PAYMENT_STATUS_CHOICES = (
     (PAYMENT_UNPAID, "Unpaid"),
@@ -19,6 +26,12 @@ PAYMENT_STATUS_CHOICES = (
 class OrderCustomerSerializer(serializers.ModelSerializer):
     class Meta:
         model = Customer
+        fields = ("id", "name", "phone", "phone2", "address", "is_active")
+
+
+class OrderShopSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Shop
         fields = ("id", "name", "phone", "is_active")
 
 
@@ -40,7 +53,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
 class OrderItemWriteSerializer(serializers.Serializer):
     product = serializers.PrimaryKeyRelatedField(
         queryset=Product.objects.all(),
-        help_text="Product id to add to the order.",
+        help_text="Product id to add to the order. Optional for courier jobs.",
     )
     quantity = serializers.DecimalField(
         max_digits=12,
@@ -70,6 +83,7 @@ class OrderPaymentSummarySerializer(serializers.ModelSerializer):
 
 
 class OrderSerializer(serializers.ModelSerializer):
+    shop = OrderShopSerializer(read_only=True)
     customer = OrderCustomerSerializer(read_only=True)
     items = OrderItemSerializer(many=True, read_only=True)
     total_paid = serializers.DecimalField(
@@ -95,13 +109,28 @@ class OrderSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "order_number",
+            "shop",
             "customer",
+            "pickup_date",
             "status",
+            "payment_type",
+            "fulfillment_channel",
             "items",
+            "original_amount",
             "subtotal",
             "discount_amount",
             "delivery_fee",
             "total_amount",
+            "other_receivable",
+            "other_payable",
+            "cash_receive",
+            "cash_received_from_royal",
+            "royal_amount",
+            "royal_receive_date",
+            "royal_payment_status",
+            "royal_receive_amount",
+            "cash_paid_at",
+            "cash_paid_amount",
             "total_paid",
             "remaining_balance",
             "payment_status",
@@ -112,10 +141,11 @@ class OrderSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             "order_number": {"help_text": "Server-generated unique order number."},
             "status": {"help_text": "Order workflow status."},
-            "subtotal": {"help_text": "Sum of item subtotals."},
-            "discount_amount": {"help_text": "Discount applied to the subtotal."},
-            "delivery_fee": {"help_text": "Delivery fee added to the order."},
-            "total_amount": {"help_text": "Subtotal minus discount plus delivery fee."},
+            "original_amount": {"help_text": "COD / goods amount payable back to the shop."},
+            "subtotal": {"help_text": "Legacy item subtotal or original amount for courier jobs."},
+            "discount_amount": {"help_text": "Discount applied to the subtotal/original amount."},
+            "delivery_fee": {"help_text": "Delivery charges."},
+            "total_amount": {"help_text": "Amount to collect from the receiver."},
         }
 
 
@@ -127,24 +157,61 @@ class OrderDetailSerializer(OrderSerializer):
 
 
 class OrderCreateSerializer(serializers.Serializer):
+    shop = serializers.PrimaryKeyRelatedField(
+        queryset=Shop.objects.all(),
+        help_text="Shop / OS id (sender).",
+    )
     customer = serializers.PrimaryKeyRelatedField(
         queryset=Customer.objects.all(),
-        help_text="Customer id for this order.",
+        help_text="Receiver customer id.",
     )
-    items = OrderItemWriteSerializer(many=True, help_text="Order line items.")
+    pickup_date = serializers.DateField(
+        required=False,
+        allow_null=True,
+        help_text="Pickup date for the delivery job.",
+    )
+    items = OrderItemWriteSerializer(
+        many=True,
+        required=False,
+        help_text="Optional legacy product line items. Omit for courier COD jobs.",
+    )
+    original_amount = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        required=False,
+        default=Decimal("0.00"),
+        help_text="COD / goods amount. Used when items are omitted.",
+    )
     discount_amount = serializers.DecimalField(
         max_digits=14,
         decimal_places=2,
         required=False,
         default=Decimal("0.00"),
-        help_text="Optional discount. Cannot exceed the subtotal.",
+        help_text="Optional discount.",
     )
     delivery_fee = serializers.DecimalField(
         max_digits=14,
         decimal_places=2,
         required=False,
         default=Decimal("0.00"),
-        help_text="Optional delivery fee.",
+        help_text="Delivery charges.",
+    )
+    total_amount = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        help_text="Collected amount. Defaults to original_amount + delivery_fee - discount.",
+    )
+    payment_type = serializers.ChoiceField(
+        choices=OrderPaymentType.choices,
+        required=False,
+        default=OrderPaymentType.CASH_PAID,
+    )
+    fulfillment_channel = serializers.ChoiceField(
+        choices=FulfillmentChannel.choices,
+        required=False,
+        default=FulfillmentChannel.DELIVERY,
     )
     note = serializers.CharField(
         required=False,
@@ -152,10 +219,38 @@ class OrderCreateSerializer(serializers.Serializer):
         default="",
         max_length=2000,
     )
+    other_receivable = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False, default=Decimal("0.00")
+    )
+    other_payable = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False, default=Decimal("0.00")
+    )
+    cash_receive = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False, default=Decimal("0.00")
+    )
+    cash_received_from_royal = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False, default=Decimal("0.00")
+    )
+    royal_amount = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False, default=Decimal("0.00")
+    )
+    royal_receive_date = serializers.DateField(required=False, allow_null=True)
+    royal_payment_status = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=30
+    )
+    royal_receive_amount = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False, default=Decimal("0.00")
+    )
+    cash_paid_at = serializers.DateField(required=False, allow_null=True)
+    cash_paid_amount = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False, default=Decimal("0.00")
+    )
 
     def validate_items(self, value):
-        if not value:
-            raise serializers.ValidationError("At least one order item is required.")
+        if value is not None and len(value) == 0:
+            raise serializers.ValidationError(
+                "Omit items for courier jobs, or provide at least one item."
+            )
         return value
 
     def validate_discount_amount(self, value):
@@ -173,33 +268,71 @@ class OrderCreateSerializer(serializers.Serializer):
 
 
 class OrderUpdateSerializer(serializers.Serializer):
+    shop = serializers.PrimaryKeyRelatedField(
+        queryset=Shop.objects.all(),
+        required=False,
+        help_text="Replacement shop id.",
+    )
     customer = serializers.PrimaryKeyRelatedField(
         queryset=Customer.objects.all(),
         required=False,
-        help_text="Replacement customer id.",
+        help_text="Replacement receiver customer id.",
     )
+    pickup_date = serializers.DateField(required=False, allow_null=True)
     items = OrderItemWriteSerializer(
         many=True,
         required=False,
         help_text="Replacement line items. Allowed only before shipping.",
     )
+    original_amount = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False
+    )
     discount_amount = serializers.DecimalField(
-        max_digits=14,
-        decimal_places=2,
-        required=False,
-        help_text="Replacement discount amount.",
+        max_digits=14, decimal_places=2, required=False
     )
     delivery_fee = serializers.DecimalField(
-        max_digits=14,
-        decimal_places=2,
-        required=False,
-        help_text="Replacement delivery fee.",
+        max_digits=14, decimal_places=2, required=False
+    )
+    total_amount = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False
+    )
+    payment_type = serializers.ChoiceField(
+        choices=OrderPaymentType.choices, required=False
+    )
+    fulfillment_channel = serializers.ChoiceField(
+        choices=FulfillmentChannel.choices, required=False
     )
     note = serializers.CharField(required=False, allow_blank=True, max_length=2000)
     status = serializers.ChoiceField(
         choices=OrderStatus.choices,
         required=False,
         help_text="Next workflow status. Invalid transitions return 409.",
+    )
+    other_receivable = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False
+    )
+    other_payable = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False
+    )
+    cash_receive = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False
+    )
+    cash_received_from_royal = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False
+    )
+    royal_amount = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False
+    )
+    royal_receive_date = serializers.DateField(required=False, allow_null=True)
+    royal_payment_status = serializers.CharField(
+        required=False, allow_blank=True, max_length=30
+    )
+    royal_receive_amount = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False
+    )
+    cash_paid_at = serializers.DateField(required=False, allow_null=True)
+    cash_paid_amount = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False
     )
 
     def validate_items(self, value):

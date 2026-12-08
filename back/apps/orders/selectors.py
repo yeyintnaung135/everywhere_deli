@@ -30,7 +30,7 @@ def annotated_orders():
         output_field=MONEY,
     )
     return (
-        Order.objects.select_related("customer")
+        Order.objects.select_related("customer", "shop")
         .prefetch_related(
             Prefetch("items", queryset=OrderItem.objects.select_related("product")),
             Prefetch("payments", queryset=Payment.objects.all()),
@@ -48,19 +48,36 @@ def annotated_orders():
     )
 
 
-def list_orders(*, search=None, status=None, payment_status=None, customer=None):
+def list_orders(
+    *,
+    search=None,
+    status=None,
+    payment_status=None,
+    customer=None,
+    shop=None,
+    payment_type=None,
+    fulfillment_channel=None,
+):
     queryset = annotated_orders()
     if search:
         queryset = queryset.filter(
             Q(order_number__icontains=search)
             | Q(customer__name__icontains=search)
             | Q(customer__phone__icontains=search)
+            | Q(customer__phone2__icontains=search)
+            | Q(shop__name__icontains=search)
             | Q(note__icontains=search)
         )
     if status:
         queryset = queryset.filter(status=status)
     if customer:
         queryset = queryset.filter(customer_id=customer)
+    if shop:
+        queryset = queryset.filter(shop_id=shop)
+    if payment_type:
+        queryset = queryset.filter(payment_type=payment_type)
+    if fulfillment_channel:
+        queryset = queryset.filter(fulfillment_channel=fulfillment_channel)
     if payment_status:
         queryset = queryset.filter(payment_status=payment_status)
     return queryset

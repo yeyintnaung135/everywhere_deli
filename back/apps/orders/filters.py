@@ -1,12 +1,15 @@
 import django_filters
 
-from apps.orders.models import Order, OrderStatus
+from apps.orders.models import FulfillmentChannel, Order, OrderPaymentType, OrderStatus
 from apps.orders.selectors import PAYMENT_PAID, PAYMENT_PARTIAL, PAYMENT_UNPAID
 
 
 class OrderFilter(django_filters.FilterSet):
     status = django_filters.ChoiceFilter(choices=OrderStatus.choices)
     customer = django_filters.NumberFilter(field_name="customer_id")
+    shop = django_filters.NumberFilter(field_name="shop_id")
+    payment_type = django_filters.ChoiceFilter(choices=OrderPaymentType.choices)
+    fulfillment_channel = django_filters.ChoiceFilter(choices=FulfillmentChannel.choices)
     payment_status = django_filters.ChoiceFilter(
         choices=(
             (PAYMENT_UNPAID, "Unpaid"),
@@ -18,4 +21,11 @@ class OrderFilter(django_filters.FilterSet):
 
     class Meta:
         model = Order
-        fields = ("status", "customer", "order_number")
+        fields = (
+            "status",
+            "customer",
+            "shop",
+            "payment_type",
+            "fulfillment_channel",
+            "order_number",
+        )

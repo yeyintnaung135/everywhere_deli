@@ -5,7 +5,7 @@ from apps.products.models import Product
 
 
 def list_products(*, search=None, is_active=None):
-    queryset = Product.objects.all()
+    queryset = Product.objects.all().order_by("-created_at")
     if search:
         queryset = queryset.filter(
             Q(name__icontains=search) | Q(sku__icontains=search) | Q(description__icontains=search)

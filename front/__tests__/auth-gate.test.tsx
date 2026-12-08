@@ -53,7 +53,8 @@ describe("AuthGate", () => {
       expect(replace).toHaveBeenCalledWith("/login");
     });
 
-    expect(screen.queryByText("secret")).not.toBeInTheDocument();
+    expect(screen.getByText("Redirecting…")).toBeInTheDocument();
+    expect(screen.getByText("secret")).not.toBeVisible();
   });
 
   it("shows only the login form when on /login without a session", async () => {

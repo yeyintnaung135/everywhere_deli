@@ -9,7 +9,7 @@ from apps.common.responses import success_response
 from apps.common.schema import ERROR_RESPONSES
 from apps.common.validators import get_search_param
 from apps.orders.filters import OrderFilter
-from apps.orders.models import OrderStatus
+from apps.orders.models import FulfillmentChannel, OrderPaymentType, OrderStatus
 from apps.orders.selectors import get_order, list_orders
 from apps.orders.serializers import (
     OrderCreateSerializer,
@@ -32,7 +32,11 @@ from apps.payments.serializers import (
 from apps.payments.services import create_payment
 
 ORDER_QUERY_PARAMS = [
-    OpenApiParameter("search", str, description="Search by order number, customer name, phone, or note."),
+    OpenApiParameter(
+        "search",
+        str,
+        description="Search by order number, shop, customer name/phone, or note.",
+    ),
     OpenApiParameter("status", str, description="Filter by order status.", enum=list(OrderStatus.values)),
     OpenApiParameter(
         "payment_status",
@@ -40,7 +44,20 @@ ORDER_QUERY_PARAMS = [
         description="Filter by derived unpaid, partial, or paid state.",
         enum=["unpaid", "partial", "paid"],
     ),
+    OpenApiParameter(
+        "payment_type",
+        str,
+        description="Filter by payment type.",
+        enum=list(OrderPaymentType.values),
+    ),
+    OpenApiParameter(
+        "fulfillment_channel",
+        str,
+        description="Filter by fulfillment channel.",
+        enum=list(FulfillmentChannel.values),
+    ),
     OpenApiParameter("customer", int, description="Filter by customer id."),
+    OpenApiParameter("shop", int, description="Filter by shop id."),
     OpenApiParameter("order_number", str, description="Filter by order number contains."),
     OpenApiParameter("page", int, description="Page number."),
     OpenApiParameter("page_size", int, description="Page size, max 100."),
@@ -76,8 +93,8 @@ def _order_or_404(order_id):
         operation_id="orders_create",
         summary="Create order",
         description=(
-            "Admin, Manager, and Staff can create orders. Totals are calculated from "
-            "current product prices, discount, and delivery fee."
+            "Admin, Manager, and Staff can create delivery jobs. Provide shop + receiver "
+            "with original_amount/delivery_fee, or optional legacy product items."
         ),
         request=OrderCreateSerializer,
         responses={201: OrderSuccessSerializer, **ERROR_RESPONSES},
@@ -97,6 +114,9 @@ class OrderListCreateView(APIView):
             status=request.query_params.get("status"),
             payment_status=request.query_params.get("payment_status"),
             customer=request.query_params.get("customer"),
+            shop=request.query_params.get("shop"),
+            payment_type=request.query_params.get("payment_type"),
+            fulfillment_channel=request.query_params.get("fulfillment_channel"),
         )
         queryset = OrderFilter(request.query_params, queryset=queryset).qs
         paginator = StandardPagination()
@@ -123,8 +143,8 @@ class OrderListCreateView(APIView):
         operation_id="orders_partial_update",
         summary="Update order",
         description=(
-            "Admin, Manager, and Staff can update orders. Item and charge edits are allowed "
-            "only before shipping. Status changes must follow the workflow."
+            "Admin, Manager, and Staff can update delivery jobs. Charge and channel edits "
+            "are allowed only before shipping. Status changes must follow the workflow."
         ),
         request=OrderUpdateSerializer,
         responses={200: OrderSuccessSerializer, **ERROR_RESPONSES},

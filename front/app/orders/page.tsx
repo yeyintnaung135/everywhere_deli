@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useState,
   type FormEvent,
 } from "react";
@@ -12,13 +13,29 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ApiError } from "@/lib/api";
 import { listCustomers } from "@/lib/customers";
-import { countOrders, createOrder, listOrders, uiStatusToApi } from "@/lib/orders";
-import { listProducts } from "@/lib/products";
+import {
+  countOrders,
+  createOrder,
+  getOrderDetail,
+  listOrders,
+  uiStatusToApi,
+  updateOrder,
+} from "@/lib/orders";
+import {
+  createOrderPayment,
+  listOrderPayments,
+} from "@/lib/payments";
+import { listShops } from "@/lib/shops";
 import type {
-  ApiProduct,
+  ApiFulfillmentChannel,
+  ApiOrderPaymentType,
+  ApiPayment,
+  ApiPaymentMethod,
+  ApiShop,
   CustomerRow,
   OrderRow,
 } from "@/lib/types";
+import { mapOrder } from "@/lib/types";
 import {
   Search,
   Plus,
@@ -33,30 +50,39 @@ import {
   CalendarDays,
   User,
   CreditCard,
-  Trash2,
+  Store,
+  MapPin,
+  Truck,
+  Wallet,
 } from "lucide-react";
 
 const translations = {
   en: {
     title: "Orders",
-    description: "Manage and track all customer orders.",
+    description: "Manage delivery jobs from shops to receivers.",
     dashboard: "Dashboard",
-    create: "Create Order",
-    total: "Total Orders",
-    pending: "Pending Orders",
-    revenue: "Total Order Amount",
-    all: "All Orders",
-    search: "Search orders...",
+    create: "Create Job",
+    total: "Total Jobs",
+    pending: "Pending Jobs",
+    revenue: "Total Collect Amount",
+    all: "All Jobs",
+    search: "Search shop, customer, order...",
     allStatus: "All Status",
-    orderId: "Order ID",
-    customer: "Customer",
-    date: "Date",
-    amount: "Amount",
+    orderId: "Job ID",
+    shop: "Shop",
+    customer: "Receiver",
+    pickupDate: "Pickup",
+    date: "Created",
+    original: "Original Amt",
+    deliveryFee: "Deli Fee",
+    amount: "Collect Amt",
+    channel: "Channel",
+    paymentType: "Pay Type",
     payment: "Payment",
     status: "Status",
     action: "Action",
-    found: "orders found",
-    noOrders: "No orders found",
+    found: "jobs found",
+    noOrders: "No delivery jobs found",
     paid: "Paid",
     unpaid: "Unpaid",
     partial: "Partial",
@@ -65,50 +91,91 @@ const translations = {
     completed: "Completed",
     cancelled: "Cancelled",
     pendingLabel: "Pending",
-    detail: "Order Details",
+    detail: "Job Details",
     phone: "Phone",
+    phone2: "Phone 2",
+    address: "Address",
+    note: "Note",
     close: "Close",
     showing: "Showing",
     of: "of",
     previous: "Previous",
     next: "Next",
     perPage: "per page",
-    createTitle: "Create Order",
-    selectCustomer: "Select customer",
-    product: "Product",
-    quantity: "Qty",
-    addItem: "Add item",
-    deliveryFee: "Delivery fee",
-    discount: "Discount",
-    note: "Note",
-    save: "Create Order",
+    createTitle: "Create Delivery Job",
+    selectShop: "Select shop",
+    selectCustomer: "Select receiver",
+    cashPaid: "Cash Paid",
+    deliChgsOnly: "Deli Chgs Only",
+    packageOnly: "Package Only",
+    channelDelivery: "Delivery",
+    channelRoyal: "Royal",
+    channelFreelance: "Freelance",
+    channelGate: "Gate",
+    channelNotDelivery: "Not Delivery",
+    channelReturn: "Return",
+    save: "Create Job",
     cancel: "Cancel",
-    customerRequired: "Customer is required.",
-    itemsRequired: "Add at least one product.",
+    shopRequired: "Shop is required.",
+    customerRequired: "Receiver is required.",
     creating: "Saving…",
     loading: "Loading…",
-    noProducts: "No products available.",
+    noShops: "No shops available.",
+    noCustomers: "No receivers available.",
+    noNote: "No note",
+    paidAmount: "Paid",
+    remaining: "Remaining",
+    paymentHistory: "Payment History",
+    noPayments: "No payments recorded.",
+    recordPayment: "Record Payment",
+    payAmount: "Amount",
+    payMethod: "Method",
+    payReference: "Reference",
+    payNote: "Note",
+    paySave: "Save Payment",
+    paying: "Saving…",
+    amountRequired: "Amount is required.",
+    cash: "Cash",
+    kpay: "KPay",
+    ayaPay: "AYA Pay",
+    settlement: "Settlement",
+    cashPaidToShop: "Cash Paid to Shop",
+    cashPaidDate: "Cash Paid Date",
+    cashPaidAmt: "Cash Paid Amount",
+    royalSettlement: "Royal Settlement",
+    royalAmount: "Royal Amount",
+    royalReceiveDate: "Royal Receive Date",
+    royalPayStatus: "Royal Pay Status",
+    royalReceiveAmt: "Royal Receive Amount",
+    saveSettlement: "Save Settlement",
+    savingSettlement: "Saving…",
   },
   my: {
     title: "အော်ဒါများ",
-    description: "ဖောက်သည်အော်ဒါများကို စီမံခန့်ခွဲရန်",
+    description: "ဆိုင်မှ လက်ခံသူသို့ ပို့ဆောင်မှုများကို စီမံရန်",
     dashboard: "ပင်မစာမျက်နှာ",
-    create: "အော်ဒါအသစ်",
-    total: "အော်ဒါစုစုပေါင်း",
-    pending: "စောင့်ဆိုင်းနေသောအော်ဒါ",
-    revenue: "အော်ဒါတန်ဖိုးစုစုပေါင်း",
-    all: "အော်ဒါအားလုံး",
-    search: "အော်ဒါရှာရန်...",
+    create: "အလုပ်အသစ်",
+    total: "အလုပ်စုစုပေါင်း",
+    pending: "စောင့်ဆိုင်းနေသောအလုပ်",
+    revenue: "ကောက်ခံငွေစုစုပေါင်း",
+    all: "အလုပ်အားလုံး",
+    search: "ဆိုင်၊ လက်ခံသူ၊ အော်ဒါရှာရန်...",
     allStatus: "အခြေအနေအားလုံး",
-    orderId: "အော်ဒါနံပါတ်",
-    customer: "ဖောက်သည်",
-    date: "ရက်စွဲ",
-    amount: "ငွေပမာဏ",
+    orderId: "အလုပ်နံပါတ်",
+    shop: "ဆိုင်",
+    customer: "လက်ခံသူ",
+    pickupDate: "ကောက်ယူရက်",
+    date: "ဖန်တီးရက်",
+    original: "မူရင်းငွေ",
+    deliveryFee: "ပို့ဆောင်ခ",
+    amount: "ကောက်ခံငွေ",
+    channel: "လမ်းကြောင်း",
+    paymentType: "ငွေပေးအမျိုးအစား",
     payment: "ငွေပေးချေမှု",
     status: "အခြေအနေ",
     action: "လုပ်ဆောင်ချက်",
     found: "ခု တွေ့ရှိသည်",
-    noOrders: "အော်ဒါမတွေ့ပါ",
+    noOrders: "ပို့ဆောင်မှုအလုပ်မတွေ့ပါ",
     paid: "ပေးချေပြီး",
     unpaid: "မပေးချေရသေး",
     partial: "တစ်စိတ်တစ်ပိုင်း",
@@ -117,29 +184,64 @@ const translations = {
     completed: "ပြီးဆုံး",
     cancelled: "ပယ်ဖျက်",
     pendingLabel: "စောင့်ဆိုင်းဆဲ",
-    detail: "အော်ဒါအချက်အလက်",
+    detail: "အလုပ်အချက်အလက်",
     phone: "ဖုန်း",
+    phone2: "ဖုန်း ၂",
+    address: "လိပ်စာ",
+    note: "မှတ်ချက်",
     close: "ပိတ်ရန်",
     showing: "ပြသနေသည်",
     of: "စုစုပေါင်း",
     previous: "နောက်သို့",
     next: "ရှေ့သို့",
     perPage: "ခု / စာမျက်နှာ",
-    createTitle: "အော်ဒါအသစ်",
-    selectCustomer: "ဖောက်သည်ရွေးရန်",
-    product: "ကုန်ပစ္စည်း",
-    quantity: "အရေအတွက်",
-    addItem: "ပစ္စည်းထည့်ရန်",
-    deliveryFee: "ပို့ဆောင်ခ",
-    discount: "လျှော့စျေး",
-    note: "မှတ်ချက်",
-    save: "အော်ဒါဖန်တီးရန်",
+    createTitle: "ပို့ဆောင်မှုအလုပ်အသစ်",
+    selectShop: "ဆိုင်ရွေးရန်",
+    selectCustomer: "လက်ခံသူရွေးရန်",
+    cashPaid: "Cash Paid",
+    deliChgsOnly: "Deli Chgs Only",
+    packageOnly: "Package Only",
+    channelDelivery: "Delivery",
+    channelRoyal: "Royal",
+    channelFreelance: "Freelance",
+    channelGate: "Gate",
+    channelNotDelivery: "Not Delivery",
+    channelReturn: "Return",
+    save: "အလုပ်ဖန်တီးရန်",
     cancel: "ပယ်ဖျက်ရန်",
-    customerRequired: "ဖောက်သည်လိုအပ်သည်။",
-    itemsRequired: "ကုန်ပစ္စည်းအနည်းဆုံးတစ်ခုထည့်ပါ။",
+    shopRequired: "ဆိုင်လိုအပ်သည်။",
+    customerRequired: "လက်ခံသူလိုအပ်သည်။",
     creating: "သိမ်းနေသည်…",
     loading: "ဖွင့်နေသည်…",
-    noProducts: "ကုန်ပစ္စည်းမရှိပါ။",
+    noShops: "ဆိုင်မရှိပါ။",
+    noCustomers: "လက်ခံသူမရှိပါ။",
+    noNote: "မှတ်ချက်မရှိပါ",
+    paidAmount: "ပေးပြီး",
+    remaining: "ကျန်ငွေ",
+    paymentHistory: "ငွေပေးချေမှုမှတ်တမ်း",
+    noPayments: "ငွေပေးချေမှုမရှိပါ။",
+    recordPayment: "ငွေကောက်ခံမှတ်ရန်",
+    payAmount: "ပမာဏ",
+    payMethod: "နည်းလမ်း",
+    payReference: "ကိုးကား",
+    payNote: "မှတ်ချက်",
+    paySave: "ငွေသိမ်းရန်",
+    paying: "သိမ်းနေသည်…",
+    amountRequired: "ပမာဏလိုအပ်သည်။",
+    cash: "ငွေသား",
+    kpay: "KPay",
+    ayaPay: "AYA Pay",
+    settlement: "အခြေချမှု",
+    cashPaidToShop: "ဆိုင်သို့ COD ပြန်ပေး",
+    cashPaidDate: "ပေးသည့်ရက်",
+    cashPaidAmt: "ပေးသည့်ပမာဏ",
+    royalSettlement: "Royal အခြေချမှု",
+    royalAmount: "Royal ပမာဏ",
+    royalReceiveDate: "Royal လက်ခံရက်",
+    royalPayStatus: "Royal ငွေအခြေအနေ",
+    royalReceiveAmt: "Royal လက်ခံပမာဏ",
+    saveSettlement: "အခြေချမှုသိမ်းရန်",
+    savingSettlement: "သိမ်းနေသည်…",
   },
 };
 
@@ -152,12 +254,6 @@ const statusStyles: Record<string, string> = {
   Paid: "bg-green-50 text-green-800",
   Unpaid: "bg-red-50 text-red-800",
   Partial: "bg-amber-50 text-amber-800",
-};
-
-type DraftItem = {
-  key: string;
-  productId: string;
-  quantity: string;
 };
 
 function Badge({ value, label }: { value: string; label: string }) {
@@ -186,12 +282,11 @@ function formatMoney(amount: number) {
   return amount.toLocaleString();
 }
 
-function newDraftItem(): DraftItem {
-  return {
-    key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    productId: "",
-    quantity: "1",
-  };
+function todayInputValue() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
 }
 
 export default function OrdersPage() {
@@ -209,13 +304,35 @@ export default function OrdersPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
   const [selectedOrder, setSelectedOrder] = useState<OrderRow | null>(null);
+  const [orderPayments, setOrderPayments] = useState<ApiPayment[]>([]);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [showPayForm, setShowPayForm] = useState(false);
+  const [payAmount, setPayAmount] = useState("");
+  const [payMethod, setPayMethod] = useState<ApiPaymentMethod>("cash");
+  const [payReference, setPayReference] = useState("");
+  const [payNote, setPayNote] = useState("");
+  const [payError, setPayError] = useState("");
+  const [paying, setPaying] = useState(false);
+  const [settleCashPaidAt, setSettleCashPaidAt] = useState("");
+  const [settleCashPaidAmount, setSettleCashPaidAmount] = useState("");
+  const [settleRoyalAmount, setSettleRoyalAmount] = useState("");
+  const [settleRoyalReceiveDate, setSettleRoyalReceiveDate] = useState("");
+  const [settleRoyalPayStatus, setSettleRoyalPayStatus] = useState("");
+  const [settleRoyalReceiveAmount, setSettleRoyalReceiveAmount] = useState("");
+  const [settleError, setSettleError] = useState("");
+  const [savingSettlement, setSavingSettlement] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
+  const [shopOptions, setShopOptions] = useState<ApiShop[]>([]);
   const [customerOptions, setCustomerOptions] = useState<CustomerRow[]>([]);
-  const [productOptions, setProductOptions] = useState<ApiProduct[]>([]);
+  const [createShopId, setCreateShopId] = useState("");
   const [createCustomerId, setCreateCustomerId] = useState("");
-  const [createItems, setCreateItems] = useState<DraftItem[]>([newDraftItem()]);
-  const [createDeliveryFee, setCreateDeliveryFee] = useState("0");
-  const [createDiscount, setCreateDiscount] = useState("0");
+  const [createPickupDate, setCreatePickupDate] = useState("");
+  const [createOriginalAmount, setCreateOriginalAmount] = useState("");
+  const [createDeliveryFee, setCreateDeliveryFee] = useState("");
+  const [createPaymentType, setCreatePaymentType] =
+    useState<ApiOrderPaymentType>("cash_paid");
+  const [createChannel, setCreateChannel] =
+    useState<ApiFulfillmentChannel>("delivery");
   const [createNote, setCreateNote] = useState("");
   const [createError, setCreateError] = useState("");
   const [creating, setCreating] = useState(false);
@@ -223,6 +340,12 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
+
+  const previewTotal = useMemo(() => {
+    const original = Number(createOriginalAmount) || 0;
+    const fee = Number(createDeliveryFee) || 0;
+    return original + fee;
+  }, [createOriginalAmount, createDeliveryFee]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -347,11 +470,192 @@ export default function OrdersPage() {
     return labels[value] ?? value;
   };
 
+  const paymentTypeLabel = (value: ApiOrderPaymentType) => {
+    const labels: Record<ApiOrderPaymentType, string> = {
+      cash_paid: t.cashPaid,
+      deli_chgs_only: t.deliChgsOnly,
+      package_only: t.packageOnly,
+    };
+    return labels[value] ?? value;
+  };
+
+  const channelLabel = (value: ApiFulfillmentChannel) => {
+    const labels: Record<ApiFulfillmentChannel, string> = {
+      delivery: t.channelDelivery,
+      royal: t.channelRoyal,
+      freelance: t.channelFreelance,
+      gate: t.channelGate,
+      not_delivery: t.channelNotDelivery,
+      return: t.channelReturn,
+    };
+    return labels[value] ?? value;
+  };
+
+  const payMethodLabel = (value: ApiPaymentMethod) => {
+    const labels: Record<ApiPaymentMethod, string> = {
+      cash: t.cash,
+      kpay: t.kpay,
+      aya_pay: t.ayaPay,
+    };
+    return labels[value] ?? value;
+  };
+
+  function resetPayForm(remaining = 0) {
+    setPayAmount(remaining > 0 ? String(remaining) : "");
+    setPayMethod("cash");
+    setPayReference("");
+    setPayNote("");
+    setPayError("");
+    setShowPayForm(false);
+  }
+
+  function initSettlementFromOrder(order: {
+    cash_paid_at?: string | null;
+    cash_paid_amount?: string;
+    royal_amount?: string;
+    royal_receive_date?: string | null;
+    royal_payment_status?: string;
+    royal_receive_amount?: string;
+  }) {
+    setSettleCashPaidAt(order.cash_paid_at ?? "");
+    setSettleCashPaidAmount(
+      order.cash_paid_amount && Number(order.cash_paid_amount) !== 0
+        ? order.cash_paid_amount
+        : "",
+    );
+    setSettleRoyalAmount(
+      order.royal_amount && Number(order.royal_amount) !== 0
+        ? order.royal_amount
+        : "",
+    );
+    setSettleRoyalReceiveDate(order.royal_receive_date ?? "");
+    setSettleRoyalPayStatus(order.royal_payment_status ?? "");
+    setSettleRoyalReceiveAmount(
+      order.royal_receive_amount && Number(order.royal_receive_amount) !== 0
+        ? order.royal_receive_amount
+        : "",
+    );
+    setSettleError("");
+  }
+
+  async function openOrderDetail(order: OrderRow) {
+    setSelectedOrder(order);
+    setDetailLoading(true);
+    setOrderPayments([]);
+    resetPayForm(order.remainingBalance);
+    setSettleError("");
+
+    try {
+      const [detail, paymentsResult] = await Promise.all([
+        getOrderDetail(order.dbId),
+        listOrderPayments(order.dbId, { page: 1, pageSize: 50 }),
+      ]);
+      const row = mapOrder(detail);
+      setSelectedOrder(row);
+      setOrderPayments(paymentsResult.payments);
+      initSettlementFromOrder(detail);
+      resetPayForm(row.remainingBalance);
+    } catch (err) {
+      setPayError(getErrorMessage(err));
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  function closeOrderDetail() {
+    if (paying || savingSettlement) {
+      return;
+    }
+
+    setSelectedOrder(null);
+    setOrderPayments([]);
+    resetPayForm();
+    setSettleError("");
+  }
+
+  async function refreshSelectedOrder(orderId: number) {
+    const [detail, paymentsResult] = await Promise.all([
+      getOrderDetail(orderId),
+      listOrderPayments(orderId, { page: 1, pageSize: 50 }),
+    ]);
+    const row = mapOrder(detail);
+    setSelectedOrder(row);
+    setOrderPayments(paymentsResult.payments);
+    initSettlementFromOrder(detail);
+    setOrders((prev) =>
+      prev.map((item) => (item.dbId === orderId ? row : item)),
+    );
+    return row;
+  }
+
+  async function handleRecordPayment(event: FormEvent) {
+    event.preventDefault();
+
+    if (!selectedOrder) {
+      return;
+    }
+
+    if (!payAmount.trim() || Number(payAmount) <= 0) {
+      setPayError(t.amountRequired);
+      return;
+    }
+
+    setPaying(true);
+    setPayError("");
+
+    try {
+      await createOrderPayment(selectedOrder.dbId, {
+        amount: payAmount,
+        method: payMethod,
+        reference_number: payReference,
+        note: payNote,
+      });
+      const row = await refreshSelectedOrder(selectedOrder.dbId);
+      resetPayForm(row.remainingBalance);
+      setReloadToken((token) => token + 1);
+    } catch (err) {
+      setPayError(getErrorMessage(err));
+    } finally {
+      setPaying(false);
+    }
+  }
+
+  async function handleSaveSettlement(event: FormEvent) {
+    event.preventDefault();
+
+    if (!selectedOrder) {
+      return;
+    }
+
+    setSavingSettlement(true);
+    setSettleError("");
+
+    try {
+      await updateOrder(selectedOrder.dbId, {
+        cash_paid_at: settleCashPaidAt || null,
+        cash_paid_amount: settleCashPaidAmount || "0",
+        royal_amount: settleRoyalAmount || "0",
+        royal_receive_date: settleRoyalReceiveDate || null,
+        royal_payment_status: settleRoyalPayStatus,
+        royal_receive_amount: settleRoyalReceiveAmount || "0",
+      });
+      await refreshSelectedOrder(selectedOrder.dbId);
+      setReloadToken((token) => token + 1);
+    } catch (err) {
+      setSettleError(getErrorMessage(err));
+    } finally {
+      setSavingSettlement(false);
+    }
+  }
+
   function resetCreateForm() {
+    setCreateShopId("");
     setCreateCustomerId("");
-    setCreateItems([newDraftItem()]);
-    setCreateDeliveryFee("0");
-    setCreateDiscount("0");
+    setCreatePickupDate(todayInputValue());
+    setCreateOriginalAmount("");
+    setCreateDeliveryFee("");
+    setCreatePaymentType("cash_paid");
+    setCreateChannel("delivery");
     setCreateNote("");
     setCreateError("");
   }
@@ -362,13 +666,13 @@ export default function OrdersPage() {
     setLoadingOptions(true);
 
     try {
-      const [customersResult, productsResult] = await Promise.all([
+      const [shopsResult, customersResult] = await Promise.all([
+        listShops({ page: 1, pageSize: 100, isActive: true }),
         listCustomers({ page: 1, pageSize: 100, isActive: true }),
-        listProducts({ page: 1, pageSize: 100, isActive: true }),
       ]);
 
+      setShopOptions(shopsResult.shops);
       setCustomerOptions(customersResult.customers);
-      setProductOptions(productsResult.products);
     } catch (err) {
       setCreateError(getErrorMessage(err));
     } finally {
@@ -388,20 +692,13 @@ export default function OrdersPage() {
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
 
-    if (!createCustomerId) {
-      setCreateError(t.customerRequired);
+    if (!createShopId) {
+      setCreateError(t.shopRequired);
       return;
     }
 
-    const items = createItems
-      .filter((item) => item.productId && Number(item.quantity) > 0)
-      .map((item) => ({
-        product: Number(item.productId),
-        quantity: String(item.quantity),
-      }));
-
-    if (items.length === 0) {
-      setCreateError(t.itemsRequired);
+    if (!createCustomerId) {
+      setCreateError(t.customerRequired);
       return;
     }
 
@@ -410,10 +707,13 @@ export default function OrdersPage() {
 
     try {
       await createOrder({
+        shop: Number(createShopId),
         customer: Number(createCustomerId),
-        items,
+        pickup_date: createPickupDate || undefined,
+        original_amount: createOriginalAmount || "0",
         delivery_fee: createDeliveryFee || "0",
-        discount_amount: createDiscount || "0",
+        payment_type: createPaymentType,
+        fulfillment_channel: createChannel,
         note: createNote,
       });
       setShowCreate(false);
@@ -512,7 +812,7 @@ export default function OrdersPage() {
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
                     placeholder={t.search}
-                    className="w-36 bg-transparent text-sm text-neutral-900 outline-none placeholder:text-neutral-400 sm:w-48"
+                    className="w-36 bg-transparent text-sm text-neutral-900 outline-none placeholder:text-neutral-400 sm:w-52"
                   />
                 </div>
 
@@ -543,23 +843,32 @@ export default function OrdersPage() {
             <div
               className={`w-full overflow-x-auto ${loading ? "opacity-60" : ""}`}
             >
-              <table className="w-full min-w-[850px] text-left text-sm">
+              <table className="w-full min-w-[1100px] text-left text-sm">
                 <thead className="bg-neutral-50">
                   <tr className="border-b border-neutral-200">
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
                       {t.orderId}
                     </th>
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
+                      {t.shop}
+                    </th>
+                    <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
                       {t.customer}
                     </th>
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
-                      {t.date}
+                      {t.pickupDate}
+                    </th>
+                    <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
+                      {t.original}
+                    </th>
+                    <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
+                      {t.deliveryFee}
                     </th>
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
                       {t.amount}
                     </th>
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
-                      {t.payment}
+                      {t.channel}
                     </th>
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
                       {t.status}
@@ -582,6 +891,10 @@ export default function OrdersPage() {
                         </span>
                       </td>
 
+                      <td className="px-5 py-5 font-semibold text-neutral-950">
+                        {order.shop}
+                      </td>
+
                       <td className="px-5 py-5">
                         <p className="font-semibold text-neutral-950">
                           {order.customer}
@@ -592,7 +905,15 @@ export default function OrdersPage() {
                       </td>
 
                       <td className="whitespace-nowrap px-5 py-5 font-medium text-neutral-700">
-                        {order.date}
+                        {order.pickupDate}
+                      </td>
+
+                      <td className="whitespace-nowrap px-5 py-5 font-bold tabular-nums text-neutral-950">
+                        {formatMoney(order.originalAmount)}
+                      </td>
+
+                      <td className="whitespace-nowrap px-5 py-5 font-bold tabular-nums text-neutral-950">
+                        {formatMoney(order.deliveryFee)}
                       </td>
 
                       <td className="whitespace-nowrap px-5 py-5">
@@ -604,11 +925,8 @@ export default function OrdersPage() {
                         </span>
                       </td>
 
-                      <td className="px-5 py-5">
-                        <Badge
-                          value={order.payment}
-                          label={statusLabel(order.payment)}
-                        />
+                      <td className="px-5 py-5 text-neutral-800">
+                        {channelLabel(order.channel)}
                       </td>
 
                       <td className="px-5 py-5">
@@ -621,7 +939,7 @@ export default function OrdersPage() {
                       <td className="px-5 py-5 text-center">
                         <button
                           type="button"
-                          onClick={() => setSelectedOrder(order)}
+                          onClick={() => void openOrderDetail(order)}
                           aria-label={`View ${order.id}`}
                           className="inline-flex rounded-lg p-2 text-neutral-600 transition hover:bg-orange-100 hover:text-orange-700"
                         >
@@ -634,7 +952,7 @@ export default function OrdersPage() {
                   {!loading && orders.length === 0 && (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={10}
                         className="px-5 py-12 text-center text-neutral-600"
                       >
                         <ShoppingCart
@@ -653,11 +971,13 @@ export default function OrdersPage() {
               <div className="flex flex-wrap items-center gap-3 text-sm text-neutral-600">
                 <span>
                   {t.showing}{" "}
-                  <strong className="text-neutral-950">
+                  <span className="font-semibold text-neutral-950">
                     {startItem}-{endItem}
-                  </strong>{" "}
+                  </span>{" "}
                   {t.of}{" "}
-                  <strong className="text-neutral-950">{resultCount}</strong>
+                  <span className="font-semibold text-neutral-950">
+                    {resultCount}
+                  </span>
                 </span>
 
                 <select
@@ -704,7 +1024,9 @@ export default function OrdersPage() {
 
                 <button
                   type="button"
-                  disabled={currentPage >= totalPages || loading}
+                  disabled={
+                    currentPage >= totalPages || resultCount === 0 || loading
+                  }
                   onClick={() => setCurrentPage((page) => page + 1)}
                   className="flex items-center gap-1 rounded-lg border border-neutral-200 px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -720,88 +1042,422 @@ export default function OrdersPage() {
       {selectedOrder && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
-          onClick={() => setSelectedOrder(null)}
+          onClick={closeOrderDetail}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-5 flex items-center justify-between">
               <h2 className="text-lg font-bold text-neutral-950">{t.detail}</h2>
-
               <button
                 type="button"
-                onClick={() => setSelectedOrder(null)}
+                onClick={closeOrderDetail}
+                disabled={paying || savingSettlement}
+                className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100 disabled:opacity-40"
                 aria-label="Close"
-                className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100"
               >
                 <X size={20} />
               </button>
             </div>
 
-            <div className="mb-5 rounded-xl bg-neutral-50 p-4">
-              <p className="text-xs font-medium text-neutral-500">
-                {t.orderId}
-              </p>
-              <p className="mt-1 text-xl font-bold text-neutral-950">
+            <div className="mb-5">
+              <p className="text-xl font-bold text-neutral-950">
                 {selectedOrder.id}
               </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Badge
+                  value={selectedOrder.status}
+                  label={statusLabel(selectedOrder.status)}
+                />
+                <Badge
+                  value={selectedOrder.payment}
+                  label={statusLabel(selectedOrder.payment)}
+                />
+              </div>
+              {detailLoading ? (
+                <p className="mt-2 text-xs text-neutral-500">{t.loading}</p>
+              ) : null}
             </div>
 
             <div className="space-y-4 text-sm">
-              <div className="flex items-center gap-3">
-                <User size={18} className="text-neutral-500" />
+              <div>
+                <p className="mb-1 text-neutral-500">{t.shop}</p>
+                <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                  <Store size={15} />
+                  {selectedOrder.shop}
+                </p>
+              </div>
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.customer}</p>
+                <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                  <User size={15} />
+                  {selectedOrder.customer}
+                </p>
+              </div>
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.phone}</p>
+                <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                  <Phone size={15} />
+                  {selectedOrder.phone}
+                </p>
+              </div>
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.phone2}</p>
+                <p className="font-semibold text-neutral-900">
+                  {selectedOrder.phone2}
+                </p>
+              </div>
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.address}</p>
+                <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                  <MapPin size={15} />
+                  {selectedOrder.address}
+                </p>
+              </div>
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.pickupDate}</p>
+                <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                  <CalendarDays size={15} />
+                  {selectedOrder.pickupDate}
+                </p>
+              </div>
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.channel}</p>
+                <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                  <Truck size={15} />
+                  {channelLabel(selectedOrder.channel)}
+                </p>
+              </div>
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.paymentType}</p>
+                <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                  <CreditCard size={15} />
+                  {paymentTypeLabel(selectedOrder.paymentType)}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3 border-t border-neutral-100 pt-4">
                 <div>
-                  <p className="text-xs text-neutral-500">{t.customer}</p>
-                  <p className="font-semibold text-neutral-950">
-                    {selectedOrder.customer}
+                  <p className="text-xs text-neutral-500">{t.original}</p>
+                  <p className="mt-1 font-bold text-neutral-950">
+                    {formatMoney(selectedOrder.originalAmount)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-neutral-500">{t.deliveryFee}</p>
+                  <p className="mt-1 font-bold text-neutral-950">
+                    {formatMoney(selectedOrder.deliveryFee)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-neutral-500">{t.amount}</p>
+                  <p className="mt-1 font-bold text-neutral-950">
+                    {formatMoney(selectedOrder.amount)} MMK
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                <Phone size={18} className="text-neutral-500" />
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <p className="text-xs text-neutral-500">{t.phone}</p>
-                  <p className="font-semibold text-neutral-950">
-                    {selectedOrder.phone}
+                  <p className="text-xs text-neutral-500">{t.paidAmount}</p>
+                  <p className="mt-1 font-bold text-neutral-950">
+                    {formatMoney(selectedOrder.totalPaid)} MMK
                   </p>
                 </div>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <CalendarDays size={18} className="text-neutral-500" />
                 <div>
-                  <p className="text-xs text-neutral-500">{t.date}</p>
-                  <p className="font-semibold text-neutral-950">
-                    {selectedOrder.date}
+                  <p className="text-xs text-neutral-500">{t.remaining}</p>
+                  <p className="mt-1 font-bold text-neutral-950">
+                    {formatMoney(selectedOrder.remainingBalance)} MMK
                   </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <CreditCard size={18} className="text-neutral-500" />
-                <div>
-                  <p className="text-xs text-neutral-500">{t.payment}</p>
-                  <Badge
-                    value={selectedOrder.payment}
-                    label={statusLabel(selectedOrder.payment)}
-                  />
                 </div>
               </div>
 
               <div className="border-t border-neutral-100 pt-4">
-                <p className="text-xs text-neutral-500">{t.amount}</p>
-                <p className="mt-1 text-xl font-bold text-neutral-950">
-                  {formatMoney(selectedOrder.amount)} MMK
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <p className="font-semibold text-neutral-950">
+                    {t.paymentHistory}
+                  </p>
+                  {canWrite &&
+                    selectedOrder.status !== "Cancelled" &&
+                    selectedOrder.remainingBalance > 0 &&
+                    !showPayForm && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowPayForm(true);
+                          setPayAmount(String(selectedOrder.remainingBalance));
+                          setPayError("");
+                        }}
+                        className="rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-600"
+                      >
+                        {t.recordPayment}
+                      </button>
+                    )}
+                </div>
+
+                {orderPayments.length === 0 ? (
+                  <p className="text-neutral-500">{t.noPayments}</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {orderPayments.map((payment) => (
+                      <li
+                        key={payment.id}
+                        className="rounded-xl border border-neutral-200 px-3 py-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-neutral-950">
+                            {formatMoney(Number(payment.amount))} MMK
+                          </span>
+                          <span className="text-xs text-neutral-500">
+                            {payMethodLabel(payment.method)}
+                          </span>
+                        </div>
+                        {payment.reference_number ? (
+                          <p className="mt-1 text-xs text-neutral-500">
+                            {payment.reference_number}
+                          </p>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {showPayForm && (
+                  <form
+                    className="mt-4 space-y-3 rounded-xl border border-neutral-200 p-3"
+                    onSubmit={handleRecordPayment}
+                  >
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-1 block text-xs text-neutral-500">
+                          {t.payAmount}
+                        </label>
+                        <input
+                          value={payAmount}
+                          onChange={(e) => setPayAmount(e.target.value)}
+                          disabled={paying}
+                          inputMode="decimal"
+                          className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs text-neutral-500">
+                          {t.payMethod}
+                        </label>
+                        <select
+                          value={payMethod}
+                          onChange={(e) =>
+                            setPayMethod(e.target.value as ApiPaymentMethod)
+                          }
+                          disabled={paying}
+                          className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-orange-400"
+                        >
+                          <option value="cash">{t.cash}</option>
+                          <option value="kpay">{t.kpay}</option>
+                          <option value="aya_pay">{t.ayaPay}</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-neutral-500">
+                        {t.payReference}
+                      </label>
+                      <input
+                        value={payReference}
+                        onChange={(e) => setPayReference(e.target.value)}
+                        disabled={paying}
+                        className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-neutral-500">
+                        {t.payNote}
+                      </label>
+                      <input
+                        value={payNote}
+                        onChange={(e) => setPayNote(e.target.value)}
+                        disabled={paying}
+                        className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                      />
+                    </div>
+                    {payError ? (
+                      <p className="text-sm text-neutral-600">{payError}</p>
+                    ) : null}
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={paying}
+                        onClick={() =>
+                          resetPayForm(selectedOrder.remainingBalance)
+                        }
+                        className="flex-1 rounded-xl border border-neutral-300 px-3 py-2 text-sm font-semibold text-neutral-800 disabled:opacity-40"
+                      >
+                        {t.cancel}
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={paying}
+                        className="flex-1 rounded-xl bg-orange-500 px-3 py-2 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-40"
+                      >
+                        {paying ? t.paying : t.paySave}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+
+              {canWrite && (
+                <form
+                  className="space-y-4 border-t border-neutral-100 pt-4"
+                  onSubmit={handleSaveSettlement}
+                >
+                  <p className="flex items-center gap-2 font-semibold text-neutral-950">
+                    <Wallet size={15} />
+                    {t.settlement}
+                  </p>
+
+                  <div className="space-y-3 rounded-xl border border-neutral-200 p-3">
+                    <p className="text-xs font-semibold uppercase text-neutral-500">
+                      {t.cashPaidToShop}
+                    </p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-1 block text-xs text-neutral-500">
+                          {t.cashPaidDate}
+                        </label>
+                        <input
+                          type="date"
+                          value={settleCashPaidAt}
+                          onChange={(e) => setSettleCashPaidAt(e.target.value)}
+                          disabled={savingSettlement}
+                          className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs text-neutral-500">
+                          {t.cashPaidAmt}
+                        </label>
+                        <input
+                          value={settleCashPaidAmount}
+                          onChange={(e) =>
+                            setSettleCashPaidAmount(e.target.value)
+                          }
+                          disabled={savingSettlement}
+                          inputMode="decimal"
+                          placeholder="0"
+                          className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {(selectedOrder.channel === "royal" ||
+                    selectedOrder.royalAmount > 0 ||
+                    selectedOrder.royalReceiveAmount > 0 ||
+                    settleRoyalAmount ||
+                    settleRoyalReceiveDate ||
+                    settleRoyalPayStatus) && (
+                    <div className="space-y-3 rounded-xl border border-neutral-200 p-3">
+                      <p className="text-xs font-semibold uppercase text-neutral-500">
+                        {t.royalSettlement}
+                      </p>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="mb-1 block text-xs text-neutral-500">
+                            {t.royalAmount}
+                          </label>
+                          <input
+                            value={settleRoyalAmount}
+                            onChange={(e) =>
+                              setSettleRoyalAmount(e.target.value)
+                            }
+                            disabled={savingSettlement}
+                            inputMode="decimal"
+                            placeholder="0"
+                            className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs text-neutral-500">
+                            {t.royalReceiveDate}
+                          </label>
+                          <input
+                            type="date"
+                            value={settleRoyalReceiveDate}
+                            onChange={(e) =>
+                              setSettleRoyalReceiveDate(e.target.value)
+                            }
+                            disabled={savingSettlement}
+                            className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs text-neutral-500">
+                            {t.royalPayStatus}
+                          </label>
+                          <input
+                            value={settleRoyalPayStatus}
+                            onChange={(e) =>
+                              setSettleRoyalPayStatus(e.target.value)
+                            }
+                            disabled={savingSettlement}
+                            className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs text-neutral-500">
+                            {t.royalReceiveAmt}
+                          </label>
+                          <input
+                            value={settleRoyalReceiveAmount}
+                            onChange={(e) =>
+                              setSettleRoyalReceiveAmount(e.target.value)
+                            }
+                            disabled={savingSettlement}
+                            inputMode="decimal"
+                            placeholder="0"
+                            className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {settleError ? (
+                    <p className="text-sm text-neutral-600">{settleError}</p>
+                  ) : null}
+
+                  <button
+                    type="submit"
+                    disabled={savingSettlement}
+                    className="w-full rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-40"
+                  >
+                    {savingSettlement ? t.savingSettlement : t.saveSettlement}
+                  </button>
+                </form>
+              )}
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.note}</p>
+                <p className="font-semibold text-neutral-900">
+                  {selectedOrder.note || t.noNote}
                 </p>
               </div>
             </div>
 
             <button
               type="button"
-              onClick={() => setSelectedOrder(null)}
-              className="mt-6 w-full rounded-xl bg-neutral-900 px-4 py-3 text-sm font-semibold text-white hover:bg-neutral-800"
+              onClick={closeOrderDetail}
+              disabled={paying || savingSettlement}
+              className="mt-6 w-full rounded-xl bg-neutral-900 px-4 py-3 text-sm font-semibold text-white hover:bg-neutral-800 disabled:opacity-40"
             >
               {t.close}
             </button>
@@ -825,23 +1481,46 @@ export default function OrdersPage() {
               <button
                 type="button"
                 onClick={closeCreate}
+                disabled={creating}
+                className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100 disabled:opacity-40"
                 aria-label="Close"
-                className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100"
               >
                 <X size={20} />
               </button>
             </div>
 
-            <form className="space-y-4" onSubmit={(e) => void handleCreate(e)}>
+            <form className="space-y-4" onSubmit={handleCreate}>
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-neutral-600">
+                <label className="mb-1 block text-sm text-neutral-500">
+                  {t.shop}
+                </label>
+                <select
+                  value={createShopId}
+                  onChange={(e) => setCreateShopId(e.target.value)}
+                  disabled={creating || loadingOptions}
+                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                >
+                  <option value="">{t.selectShop}</option>
+                  {shopOptions.map((shop) => (
+                    <option key={shop.id} value={shop.id}>
+                      {shop.name}
+                    </option>
+                  ))}
+                </select>
+                {!loadingOptions && shopOptions.length === 0 ? (
+                  <p className="mt-1 text-xs text-neutral-500">{t.noShops}</p>
+                ) : null}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm text-neutral-500">
                   {t.customer}
                 </label>
                 <select
                   value={createCustomerId}
                   onChange={(e) => setCreateCustomerId(e.target.value)}
-                  disabled={loadingOptions || creating}
-                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none"
+                  disabled={creating || loadingOptions}
+                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
                 >
                   <option value="">{t.selectCustomer}</option>
                   {customerOptions.map((customer) => (
@@ -850,134 +1529,114 @@ export default function OrdersPage() {
                     </option>
                   ))}
                 </select>
+                {!loadingOptions && customerOptions.length === 0 ? (
+                  <p className="mt-1 text-xs text-neutral-500">
+                    {t.noCustomers}
+                  </p>
+                ) : null}
               </div>
 
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-neutral-600">
-                    {t.product}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCreateItems((items) => [...items, newDraftItem()])
-                    }
-                    disabled={creating || productOptions.length === 0}
-                    className="text-xs font-semibold text-orange-600 hover:text-orange-700 disabled:opacity-40"
-                  >
-                    {t.addItem}
-                  </button>
-                </div>
-
-                {productOptions.length === 0 && !loadingOptions ? (
-                  <p className="text-sm text-neutral-600">{t.noProducts}</p>
-                ) : null}
-
-                {createItems.map((item, index) => (
-                  <div key={item.key} className="flex gap-2">
-                    <select
-                      value={item.productId}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        setCreateItems((items) =>
-                          items.map((row, rowIndex) =>
-                            rowIndex === index
-                              ? { ...row, productId: value }
-                              : row,
-                          ),
-                        );
-                      }}
-                      disabled={creating || loadingOptions}
-                      className="min-w-0 flex-1 rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none"
-                    >
-                      <option value="">{t.product}</option>
-                      {productOptions.map((product) => (
-                        <option key={product.id} value={product.id}>
-                          {product.name} ({product.price} MMK)
-                        </option>
-                      ))}
-                    </select>
-
-                    <input
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={item.quantity}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        setCreateItems((items) =>
-                          items.map((row, rowIndex) =>
-                            rowIndex === index
-                              ? { ...row, quantity: value }
-                              : row,
-                          ),
-                        );
-                      }}
-                      disabled={creating}
-                      aria-label={t.quantity}
-                      className="w-20 rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none"
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCreateItems((items) =>
-                          items.length === 1
-                            ? [newDraftItem()]
-                            : items.filter((_, rowIndex) => rowIndex !== index),
-                        )
-                      }
-                      disabled={creating}
-                      aria-label="Remove item"
-                      className="rounded-xl p-2.5 text-neutral-500 hover:bg-neutral-100"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                ))}
+              <div>
+                <label className="mb-1 block text-sm text-neutral-500">
+                  {t.pickupDate}
+                </label>
+                <input
+                  type="date"
+                  value={createPickupDate}
+                  onChange={(e) => setCreatePickupDate(e.target.value)}
+                  disabled={creating}
+                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-neutral-600">
-                    {t.deliveryFee}
+                  <label className="mb-1 block text-sm text-neutral-500">
+                    {t.original}
                   </label>
                   <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={createDeliveryFee}
-                    onChange={(e) => setCreateDeliveryFee(e.target.value)}
+                    value={createOriginalAmount}
+                    onChange={(e) => setCreateOriginalAmount(e.target.value)}
                     disabled={creating}
-                    className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm outline-none"
+                    inputMode="decimal"
+                    placeholder="0"
+                    className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-neutral-600">
-                    {t.discount}
+                  <label className="mb-1 block text-sm text-neutral-500">
+                    {t.deliveryFee}
                   </label>
                   <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={createDiscount}
-                    onChange={(e) => setCreateDiscount(e.target.value)}
+                    value={createDeliveryFee}
+                    onChange={(e) => setCreateDeliveryFee(e.target.value)}
                     disabled={creating}
-                    className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm outline-none"
+                    inputMode="decimal"
+                    placeholder="0"
+                    className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
                   />
                 </div>
               </div>
 
+              <p className="text-sm text-neutral-600">
+                {t.amount}:{" "}
+                <span className="font-semibold text-neutral-950">
+                  {formatMoney(previewTotal)} MMK
+                </span>
+              </p>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-sm text-neutral-500">
+                    {t.paymentType}
+                  </label>
+                  <select
+                    value={createPaymentType}
+                    onChange={(e) =>
+                      setCreatePaymentType(
+                        e.target.value as ApiOrderPaymentType,
+                      )
+                    }
+                    disabled={creating}
+                    className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  >
+                    <option value="cash_paid">{t.cashPaid}</option>
+                    <option value="deli_chgs_only">{t.deliChgsOnly}</option>
+                    <option value="package_only">{t.packageOnly}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm text-neutral-500">
+                    {t.channel}
+                  </label>
+                  <select
+                    value={createChannel}
+                    onChange={(e) =>
+                      setCreateChannel(e.target.value as ApiFulfillmentChannel)
+                    }
+                    disabled={creating}
+                    className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  >
+                    <option value="delivery">{t.channelDelivery}</option>
+                    <option value="royal">{t.channelRoyal}</option>
+                    <option value="freelance">{t.channelFreelance}</option>
+                    <option value="gate">{t.channelGate}</option>
+                    <option value="not_delivery">{t.channelNotDelivery}</option>
+                    <option value="return">{t.channelReturn}</option>
+                  </select>
+                </div>
+              </div>
+
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-neutral-600">
+                <label className="mb-1 block text-sm text-neutral-500">
                   {t.note}
                 </label>
                 <textarea
                   value={createNote}
                   onChange={(e) => setCreateNote(e.target.value)}
                   disabled={creating}
-                  rows={2}
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm outline-none"
+                  rows={3}
+                  className="w-full resize-none rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
                 />
               </div>
 

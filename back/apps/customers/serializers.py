@@ -11,6 +11,7 @@ class CustomerSerializer(serializers.ModelSerializer):
             "id",
             "name",
             "phone",
+            "phone2",
             "address",
             "note",
             "is_active",
@@ -21,6 +22,7 @@ class CustomerSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             "name": {"help_text": "Customer display name."},
             "phone": {"help_text": "Customer phone number."},
+            "phone2": {"help_text": "Optional secondary phone number."},
             "address": {"help_text": "Delivery or contact address."},
             "note": {"help_text": "Optional customer note."},
             "is_active": {"help_text": "Inactive customers stay in history and can be hidden with filters."},
@@ -30,10 +32,16 @@ class CustomerSerializer(serializers.ModelSerializer):
 class CustomerWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Customer
-        fields = ("name", "phone", "address", "note", "is_active")
+        fields = ("name", "phone", "phone2", "address", "note", "is_active")
         extra_kwargs = {
             "name": {"max_length": 150, "help_text": "Customer display name."},
             "phone": {"max_length": 30, "help_text": "Customer phone number."},
+            "phone2": {
+                "required": False,
+                "allow_blank": True,
+                "max_length": 30,
+                "help_text": "Optional secondary phone number.",
+            },
             "address": {
                 "required": False,
                 "allow_blank": True,
@@ -54,6 +62,9 @@ class CustomerWriteSerializer(serializers.ModelSerializer):
 
     def validate_phone(self, value):
         return clean_phone(value, max_length=30, required=True)
+
+    def validate_phone2(self, value):
+        return clean_phone(value, max_length=30, required=False)
 
     def validate_address(self, value):
         return clean_plain_text(value, max_length=2000, required=False, allow_newlines=True)

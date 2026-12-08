@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,30 +7,56 @@ import type { ApiOrder } from "@/lib/types";
 import { mapOrder } from "@/lib/types";
 import { renderWithLanguage } from "./test-utils";
 
+function makeOrder(
+  overrides: Partial<ApiOrder> &
+    Pick<ApiOrder, "id" | "order_number" | "status" | "total_amount"> & {
+      customer: ApiOrder["customer"];
+    },
+): ApiOrder {
+  return {
+    shop: {
+      id: 1,
+      name: "Ezee Hub",
+      phone: "09999999999",
+      is_active: true,
+    },
+    pickup_date: "2026-11-02",
+    payment_type: "cash_paid",
+    fulfillment_channel: "delivery",
+    items: [],
+    original_amount: overrides.total_amount,
+    subtotal: overrides.total_amount,
+    discount_amount: "0.00",
+    delivery_fee: "4500.00",
+    total_paid: "0.00",
+    remaining_balance: overrides.total_amount,
+    payment_status: "unpaid",
+    note: "",
+    created_at: "2026-12-07T00:00:00Z",
+    updated_at: "2026-12-07T00:00:00Z",
+    ...overrides,
+  };
+}
+
 const apiOrders: ApiOrder[] = [
-  {
+  makeOrder({
     id: 1,
     order_number: "ORD-1024",
     customer: {
       id: 1,
       name: "Aung Aung",
       phone: "09 123456789",
+      phone2: "09 111",
+      address: "Sanchaung",
       is_active: true,
     },
     status: "completed",
-    items: [],
-    subtotal: "125000.00",
-    discount_amount: "0.00",
-    delivery_fee: "0.00",
     total_amount: "125000.00",
     total_paid: "125000.00",
     remaining_balance: "0.00",
     payment_status: "paid",
-    note: "",
-    created_at: "2026-12-07T00:00:00Z",
-    updated_at: "2026-12-07T00:00:00Z",
-  },
-  {
+  }),
+  makeOrder({
     id: 2,
     order_number: "ORD-1025",
     customer: {
@@ -40,19 +66,9 @@ const apiOrders: ApiOrder[] = [
       is_active: true,
     },
     status: "processing",
-    items: [],
-    subtotal: "85000.00",
-    discount_amount: "0.00",
-    delivery_fee: "0.00",
     total_amount: "85000.00",
-    total_paid: "0.00",
-    remaining_balance: "85000.00",
-    payment_status: "unpaid",
-    note: "",
-    created_at: "2026-12-07T00:00:00Z",
-    updated_at: "2026-12-07T00:00:00Z",
-  },
-  {
+  }),
+  makeOrder({
     id: 3,
     order_number: "ORD-1026",
     customer: {
@@ -62,19 +78,12 @@ const apiOrders: ApiOrder[] = [
       is_active: true,
     },
     status: "shipping",
-    items: [],
-    subtotal: "240000.00",
-    discount_amount: "0.00",
-    delivery_fee: "0.00",
     total_amount: "240000.00",
     total_paid: "240000.00",
     remaining_balance: "0.00",
     payment_status: "paid",
-    note: "",
-    created_at: "2026-12-06T00:00:00Z",
-    updated_at: "2026-12-06T00:00:00Z",
-  },
-  {
+  }),
+  makeOrder({
     id: 4,
     order_number: "ORD-1027",
     customer: {
@@ -84,19 +93,12 @@ const apiOrders: ApiOrder[] = [
       is_active: true,
     },
     status: "pending",
-    items: [],
-    subtotal: "65000.00",
-    discount_amount: "0.00",
-    delivery_fee: "0.00",
     total_amount: "65000.00",
     total_paid: "20000.00",
     remaining_balance: "45000.00",
     payment_status: "partial",
-    note: "",
-    created_at: "2026-12-06T00:00:00Z",
-    updated_at: "2026-12-06T00:00:00Z",
-  },
-  {
+  }),
+  makeOrder({
     id: 5,
     order_number: "ORD-1028",
     customer: {
@@ -106,19 +108,12 @@ const apiOrders: ApiOrder[] = [
       is_active: true,
     },
     status: "completed",
-    items: [],
-    subtotal: "150000.00",
-    discount_amount: "0.00",
-    delivery_fee: "0.00",
     total_amount: "150000.00",
     total_paid: "150000.00",
     remaining_balance: "0.00",
     payment_status: "paid",
-    note: "",
-    created_at: "2026-12-05T00:00:00Z",
-    updated_at: "2026-12-05T00:00:00Z",
-  },
-  {
+  }),
+  makeOrder({
     id: 6,
     order_number: "ORD-1029",
     customer: {
@@ -128,25 +123,19 @@ const apiOrders: ApiOrder[] = [
       is_active: true,
     },
     status: "pending",
-    items: [],
-    subtotal: "95000.00",
-    discount_amount: "0.00",
-    delivery_fee: "0.00",
     total_amount: "95000.00",
-    total_paid: "0.00",
-    remaining_balance: "95000.00",
-    payment_status: "unpaid",
-    note: "",
-    created_at: "2026-12-05T00:00:00Z",
-    updated_at: "2026-12-05T00:00:00Z",
-  },
+  }),
 ];
 
 const listOrders = vi.fn();
 const createOrder = vi.fn();
 const countOrders = vi.fn();
+const getOrderDetail = vi.fn();
+const updateOrder = vi.fn();
 const listCustomers = vi.fn();
-const listProducts = vi.fn();
+const listShops = vi.fn();
+const listOrderPayments = vi.fn();
+const createOrderPayment = vi.fn();
 
 vi.mock("@/components/auth/AuthProvider", () => ({
   useAuth: () => ({
@@ -179,16 +168,31 @@ vi.mock("@/lib/orders", async () => {
     listOrders: (...args: unknown[]) => listOrders(...args),
     createOrder: (...args: unknown[]) => createOrder(...args),
     countOrders: (...args: unknown[]) => countOrders(...args),
+    getOrderDetail: (...args: unknown[]) => getOrderDetail(...args),
+    updateOrder: (...args: unknown[]) => updateOrder(...args),
   };
 });
+
+vi.mock("@/lib/payments", () => ({
+  listOrderPayments: (...args: unknown[]) => listOrderPayments(...args),
+  createOrderPayment: (...args: unknown[]) => createOrderPayment(...args),
+}));
 
 vi.mock("@/lib/customers", () => ({
   listCustomers: (...args: unknown[]) => listCustomers(...args),
 }));
 
-vi.mock("@/lib/products", () => ({
-  listProducts: (...args: unknown[]) => listProducts(...args),
+vi.mock("@/lib/shops", () => ({
+  listShops: (...args: unknown[]) => listShops(...args),
 }));
+
+function findApiOrder(id: number): ApiOrder {
+  const order = apiOrders.find((item) => item.id === id);
+  if (!order) {
+    throw new Error(`Missing order ${id}`);
+  }
+  return order;
+}
 
 function filterOrders(params: {
   page?: number;
@@ -211,7 +215,8 @@ function filterOrders(params: {
       (order) =>
         order.order_number.toLowerCase().includes(search) ||
         order.customer.name.toLowerCase().includes(search) ||
-        order.customer.phone.includes(search),
+        order.customer.phone.includes(search) ||
+        (order.shop?.name.toLowerCase().includes(search) ?? false),
     );
   }
 
@@ -232,14 +237,25 @@ describe("OrdersPage", () => {
     listOrders.mockReset();
     createOrder.mockReset();
     countOrders.mockReset();
+    getOrderDetail.mockReset();
+    updateOrder.mockReset();
     listCustomers.mockReset();
-    listProducts.mockReset();
+    listShops.mockReset();
+    listOrderPayments.mockReset();
+    createOrderPayment.mockReset();
 
     listOrders.mockImplementation(async (params = {}) => filterOrders(params));
 
     countOrders.mockImplementation(async (params = {}) => {
       const { meta } = filterOrders({ ...params, page: 1, pageSize: 1 });
       return meta.count;
+    });
+
+    getOrderDetail.mockImplementation(async (id: number) => findApiOrder(id));
+
+    listOrderPayments.mockResolvedValue({
+      payments: [],
+      meta: { count: 0, page: 1, page_size: 50 },
     });
 
     listCustomers.mockResolvedValue({
@@ -249,7 +265,7 @@ describe("OrdersPage", () => {
           name: "Aung Aung",
           phone: "09 123456789",
           email: "—",
-          address: "—",
+          address: "Sanchaung",
           totalOrders: null,
           totalSpent: null,
           status: "Active",
@@ -259,14 +275,14 @@ describe("OrdersPage", () => {
       meta: { count: 1, page: 1, page_size: 100 },
     });
 
-    listProducts.mockResolvedValue({
-      products: [
+    listShops.mockResolvedValue({
+      shops: [
         {
-          id: 10,
-          name: "Sandwich",
-          sku: "SAND-01",
-          description: "",
-          price: "3500.00",
+          id: 1,
+          name: "Ezee Hub",
+          phone: "09999999999",
+          address: "",
+          note: "",
           is_active: true,
           created_at: "2026-12-01T00:00:00Z",
           updated_at: "2026-12-01T00:00:00Z",
@@ -274,6 +290,36 @@ describe("OrdersPage", () => {
       ],
       meta: { count: 1, page: 1, page_size: 100 },
     });
+
+    createOrder.mockImplementation(async (input) =>
+      mapOrder(
+        makeOrder({
+          id: 2000,
+          order_number: "ORD-2000",
+          customer: {
+            id: input.customer,
+            name: "Aung Aung",
+            phone: "09 123456789",
+            is_active: true,
+          },
+          shop: {
+            id: input.shop,
+            name: "Ezee Hub",
+            phone: "09999999999",
+            is_active: true,
+          },
+          status: "pending",
+          original_amount: input.original_amount ?? "0",
+          delivery_fee: input.delivery_fee ?? "0",
+          total_amount: String(
+            Number(input.original_amount ?? 0) + Number(input.delivery_fee ?? 0),
+          ),
+          payment_type: input.payment_type ?? "cash_paid",
+          fulfillment_channel: input.fulfillment_channel ?? "delivery",
+          pickup_date: input.pickup_date ?? null,
+        }),
+      ),
+    );
   });
 
   it("renders the default Myanmar orders heading and first page of orders", async () => {
@@ -284,6 +330,7 @@ describe("OrdersPage", () => {
     ).toBeInTheDocument();
     expect(await screen.findByText("ORD-1024")).toBeInTheDocument();
     expect(screen.getByText("Aung Aung")).toBeInTheDocument();
+    expect(screen.getAllByText("Ezee Hub").length).toBeGreaterThan(0);
     expect(screen.queryByText("ORD-1029")).not.toBeInTheDocument();
   });
 
@@ -294,7 +341,7 @@ describe("OrdersPage", () => {
     await screen.findByText("ORD-1024");
 
     await user.type(
-      screen.getByPlaceholderText("အော်ဒါရှာရန်..."),
+      screen.getByPlaceholderText("ဆိုင်၊ လက်ခံသူ၊ အော်ဒါရှာရန်..."),
       "Su Su",
     );
 
@@ -317,11 +364,13 @@ describe("OrdersPage", () => {
     await screen.findByText("ORD-1024");
 
     await user.type(
-      screen.getByPlaceholderText("အော်ဒါရှာရန်..."),
+      screen.getByPlaceholderText("ဆိုင်၊ လက်ခံသူ၊ အော်ဒါရှာရန်..."),
       "missing-order",
     );
 
-    expect(await screen.findByText("အော်ဒါမတွေ့ပါ")).toBeInTheDocument();
+    expect(
+      await screen.findByText("ပို့ဆောင်မှုအလုပ်မတွေ့ပါ"),
+    ).toBeInTheDocument();
   });
 
   it("opens and closes the order details modal", async () => {
@@ -333,15 +382,190 @@ describe("OrdersPage", () => {
     await user.click(screen.getByRole("button", { name: "View ORD-1024" }));
 
     expect(
-      screen.getByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
+      await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
     ).toBeInTheDocument();
     expect(screen.getAllByText("09 123456789").length).toBeGreaterThan(0);
+    expect(screen.getByText("09 111")).toBeInTheDocument();
+    expect(screen.getByText("Sanchaung")).toBeInTheDocument();
+    expect(screen.getAllByText("Ezee Hub").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Delivery").length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole("button", { name: "Close" }));
 
     expect(
-      screen.queryByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
+      screen.queryByRole("heading", { name: "အလုပ်အချက်အလက်" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("records a receiver payment from job details", async () => {
+    const user = userEvent.setup();
+
+    createOrderPayment.mockResolvedValue({
+      id: 99,
+      order: 4,
+      order_number: "ORD-1027",
+      amount: "20000.00",
+      method: "cash",
+      status: "completed",
+      reference_number: "R-99",
+      note: "",
+      paid_at: "2026-12-08T00:00:00Z",
+      created_at: "2026-12-08T00:00:00Z",
+    });
+
+    getOrderDetail.mockImplementation(async (id: number) => {
+      const order = findApiOrder(id);
+      if (id === 4 && createOrderPayment.mock.calls.length > 0) {
+        return {
+          ...order,
+          total_paid: "40000.00",
+          remaining_balance: "25000.00",
+          payment_status: "partial" as const,
+        };
+      }
+      return order;
+    });
+
+    listOrderPayments.mockImplementation(async () => {
+      if (createOrderPayment.mock.calls.length > 0) {
+        return {
+          payments: [
+            {
+              id: 99,
+              order: 4,
+              order_number: "ORD-1027",
+              amount: "20000.00",
+              method: "cash" as const,
+              status: "completed" as const,
+              reference_number: "R-99",
+              note: "",
+              paid_at: "2026-12-08T00:00:00Z",
+              created_at: "2026-12-08T00:00:00Z",
+            },
+          ],
+          meta: { count: 1, page: 1, page_size: 50 },
+        };
+      }
+
+      return {
+        payments: [],
+        meta: { count: 0, page: 1, page_size: 50 },
+      };
+    });
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1027");
+
+    await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
+    expect(
+      await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "ငွေကောက်ခံမှတ်ရန်" }),
+    );
+    await user.click(screen.getByRole("button", { name: "ငွေသိမ်းရန်" }));
+
+    await waitFor(() => {
+      expect(createOrderPayment).toHaveBeenCalledWith(
+        4,
+        expect.objectContaining({
+          amount: "45000",
+          method: "cash",
+        }),
+      );
+    });
+  });
+
+  it("saves cash paid settlement from job details", async () => {
+    const user = userEvent.setup();
+
+    updateOrder.mockImplementation(async (id: number, input) =>
+      mapOrder({
+        ...findApiOrder(id),
+        cash_paid_at: input.cash_paid_at ?? null,
+        cash_paid_amount: input.cash_paid_amount ?? "0",
+      }),
+    );
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1024");
+
+    await user.click(screen.getByRole("button", { name: "View ORD-1024" }));
+    expect(
+      await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+    ).toBeInTheDocument();
+
+    const dialog = screen.getByRole("heading", {
+      name: "အလုပ်အချက်အလက်",
+    }).parentElement?.parentElement as HTMLElement;
+
+    const settlementDates = Array.from(
+      dialog.querySelectorAll('input[type="date"]'),
+    );
+    expect(settlementDates.length).toBeGreaterThan(0);
+    await user.type(settlementDates[0] as HTMLElement, "2026-12-08");
+
+    const amountInputs = within(dialog).getAllByPlaceholderText("0");
+    await user.clear(amountInputs[0]);
+    await user.type(amountInputs[0], "40800");
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "အခြေချမှုသိမ်းရန်" }),
+    );
+
+    await waitFor(() => {
+      expect(updateOrder).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          cash_paid_at: "2026-12-08",
+          cash_paid_amount: "40800",
+        }),
+      );
+    });
+  });
+
+  it("creates a courier job without products", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1024");
+
+    await user.click(screen.getByRole("button", { name: "အလုပ်အသစ်" }));
+
+    const dialog = screen.getByRole("heading", {
+      name: "ပို့ဆောင်မှုအလုပ်အသစ်",
+    }).parentElement?.parentElement as HTMLElement;
+
+    await user.selectOptions(
+      within(dialog).getAllByRole("combobox")[0],
+      "1",
+    );
+    await user.selectOptions(
+      within(dialog).getAllByRole("combobox")[1],
+      "1",
+    );
+
+    const amountInputs = within(dialog).getAllByPlaceholderText("0");
+    await user.type(amountInputs[0], "40800");
+    await user.type(amountInputs[1], "4500");
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "အလုပ်ဖန်တီးရန်" }),
+    );
+
+    await waitFor(() => {
+      expect(createOrder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          shop: 1,
+          customer: 1,
+          original_amount: "40800",
+          delivery_fee: "4500",
+          payment_type: "cash_paid",
+          fulfillment_channel: "delivery",
+        }),
+      );
+    });
   });
 
   it("moves to the next page of orders", async () => {

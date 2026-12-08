@@ -119,11 +119,15 @@ class UserCreateSerializer(serializers.Serializer):
     last_name = serializers.CharField(required=False, allow_blank=True, max_length=150)
     role = serializers.ChoiceField(
         choices=(
+            (Role.ADMIN, "Admin"),
             (Role.MANAGER, "Manager"),
             (Role.STAFF, "Staff"),
             (Role.DELIVERY_STAFF, "Delivery Staff"),
         ),
-        help_text="Admins may create manager, staff, or delivery_staff. Managers may create staff or delivery_staff.",
+        help_text=(
+            "Admins may create admin, manager, staff, or delivery_staff. "
+            "Managers may create staff or delivery_staff."
+        ),
     )
 
     def validate_first_name(self, value):

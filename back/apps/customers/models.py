@@ -5,6 +5,7 @@ from django.db import models
 class Customer(models.Model):
     name = models.CharField(max_length=150)
     phone = models.CharField(max_length=30, db_index=True)
+    phone2 = models.CharField(max_length=30, blank=True, db_index=True)
     address = models.TextField(blank=True)
     note = models.TextField(blank=True)
 
