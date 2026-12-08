@@ -21,6 +21,10 @@ describe("Sidebar", () => {
       "href",
       "/customers",
     );
+    expect(screen.getByRole("link", { name: "ကုန်ပစ္စည်းများ" })).toHaveAttribute(
+      "href",
+      "/products",
+    );
   });
 
   it("switches navigation labels when English is selected", async () => {
@@ -33,6 +37,10 @@ describe("Sidebar", () => {
     expect(screen.getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Orders" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Customers" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Products" })).toHaveAttribute(
+      "href",
+      "/products",
+    );
     expect(screen.getByText("Language")).toBeInTheDocument();
   });
 

@@ -3,6 +3,7 @@ const my = {
     dashboard: "ပင်မစာမျက်နှာ",
     orders: "အော်ဒါများ",
     customers: "ဖောက်သည်များ",
+    products: "ကုန်ပစ္စည်းများ",
     payments: "ငွေပေးချေမှုများ",
     deliveries: "ပို့ဆောင်မှုများ",
     returns: "ပစ္စည်းပြန်အပ်မှုများ",
