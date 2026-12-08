@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from apps.common.validators import clean_code, clean_plain_text
 from apps.orders.models import Order, OrderItem
 from apps.returns.models import (
     Refund,
@@ -142,17 +143,17 @@ class ReturnRequestCreateSerializer(serializers.Serializer):
         queryset=Order.objects.all(),
         help_text="Order id. Must be shipping or completed.",
     )
-    reason = serializers.CharField(help_text="Why the customer is returning items.")
+    reason = serializers.CharField(
+        max_length=2000,
+        help_text="Why the customer is returning items.",
+    )
     items = ReturnItemWriteSerializer(
         many=True,
         help_text="One or more order items and quantities to return.",
     )
 
     def validate_reason(self, value):
-        reason = (value or "").strip()
-        if not reason:
-            raise serializers.ValidationError("Reason is required.")
-        return reason
+        return clean_plain_text(value, max_length=2000, required=True, allow_newlines=True)
 
     def validate_items(self, value):
         if not value:
@@ -163,6 +164,7 @@ class ReturnRequestCreateSerializer(serializers.Serializer):
 class ReturnRequestUpdateSerializer(serializers.Serializer):
     reason = serializers.CharField(
         required=False,
+        max_length=2000,
         help_text="Replacement reason. Only allowed while status is requested.",
     )
     items = ReturnItemWriteSerializer(
@@ -172,10 +174,7 @@ class ReturnRequestUpdateSerializer(serializers.Serializer):
     )
 
     def validate_reason(self, value):
-        reason = (value or "").strip()
-        if not reason:
-            raise serializers.ValidationError("Reason is required.")
-        return reason
+        return clean_plain_text(value, max_length=2000, required=True, allow_newlines=True)
 
     def validate_items(self, value):
         if value is not None and not value:
@@ -216,14 +215,30 @@ class RefundWriteSerializer(serializers.Serializer):
         default=RefundStatus.COMPLETED,
         help_text="Defaults to completed. Completed refunds move the return to refunded.",
     )
-    reference_number = serializers.CharField(required=False, allow_blank=True, default="")
-    note = serializers.CharField(required=False, allow_blank=True, default="")
+    reference_number = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=100,
+    )
+    note = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=2000,
+    )
     refunded_at = serializers.DateTimeField(required=False, allow_null=True)
 
     def validate_amount(self, value):
         if Decimal(value) <= 0:
             raise serializers.ValidationError("Amount must be greater than zero.")
         return value
+
+    def validate_reference_number(self, value):
+        return clean_code(value, max_length=100, required=False)
+
+    def validate_note(self, value):
+        return clean_plain_text(value, max_length=2000, required=False, allow_newlines=True)
 
 
 class ReturnSuccessSerializer(serializers.Serializer):

@@ -7,6 +7,7 @@ from apps.common.pagination import StandardPagination
 from apps.common.permissions import CanManageDeliveries, IsStaffOrAdmin
 from apps.common.responses import success_response
 from apps.common.schema import ERROR_RESPONSES
+from apps.common.validators import get_search_param
 from apps.deliveries.filters import DeliveryFilter, DeliveryPaymentFilter
 from apps.deliveries.models import (
     DeliveryPaymentMethod,
@@ -145,7 +146,7 @@ class DeliveryListCreateView(APIView):
 
     def get(self, request):
         queryset = list_deliveries(
-            search=request.query_params.get("search"),
+            search=get_search_param(request.query_params),
             status=request.query_params.get("status"),
             provider=request.query_params.get("provider"),
             order=request.query_params.get("order"),
@@ -319,7 +320,7 @@ class DeliveryPaymentHistoryView(APIView):
 
     def get(self, request):
         queryset = list_delivery_payments(
-            search=request.query_params.get("search"),
+            search=get_search_param(request.query_params),
             delivery=request.query_params.get("delivery"),
             method=request.query_params.get("method"),
             status=request.query_params.get("status"),

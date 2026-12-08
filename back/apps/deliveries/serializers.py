@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from apps.common.validators import clean_code, clean_phone, clean_plain_text
 from apps.deliveries.models import (
     Delivery,
     DeliveryPayment,
@@ -129,9 +130,24 @@ class DeliveryCreateSerializer(serializers.Serializer):
         choices=DeliveryProvider.choices,
         help_text="royal or biker.",
     )
-    tracking_number = serializers.CharField(required=False, allow_blank=True, default="")
-    rider_name = serializers.CharField(required=False, allow_blank=True, default="")
-    rider_phone = serializers.CharField(required=False, allow_blank=True, default="")
+    tracking_number = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=100,
+    )
+    rider_name = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=150,
+    )
+    rider_phone = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=30,
+    )
     provider_charge = serializers.DecimalField(
         max_digits=14,
         decimal_places=2,
@@ -139,7 +155,12 @@ class DeliveryCreateSerializer(serializers.Serializer):
         default=Decimal("0.00"),
         help_text="Amount payable to the delivery provider.",
     )
-    note = serializers.CharField(required=False, allow_blank=True, default="")
+    note = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=2000,
+    )
     status = serializers.ChoiceField(
         choices=(
             (DeliveryStatus.PENDING, "Pending"),
@@ -150,10 +171,22 @@ class DeliveryCreateSerializer(serializers.Serializer):
         help_text="New deliveries start as pending or assigned.",
     )
 
+    def validate_tracking_number(self, value):
+        return clean_code(value, max_length=100, required=False)
+
+    def validate_rider_name(self, value):
+        return clean_plain_text(value, max_length=150, required=False)
+
+    def validate_rider_phone(self, value):
+        return clean_phone(value, max_length=30, required=False)
+
     def validate_provider_charge(self, value):
         if Decimal(value) < 0:
             raise serializers.ValidationError("Provider charge cannot be negative.")
         return value
+
+    def validate_note(self, value):
+        return clean_plain_text(value, max_length=2000, required=False, allow_newlines=True)
 
 
 class DeliveryUpdateSerializer(serializers.Serializer):
@@ -162,26 +195,38 @@ class DeliveryUpdateSerializer(serializers.Serializer):
         required=False,
         help_text="Replacement provider.",
     )
-    tracking_number = serializers.CharField(required=False, allow_blank=True)
-    rider_name = serializers.CharField(required=False, allow_blank=True)
-    rider_phone = serializers.CharField(required=False, allow_blank=True)
+    tracking_number = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    rider_name = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    rider_phone = serializers.CharField(required=False, allow_blank=True, max_length=30)
     provider_charge = serializers.DecimalField(
         max_digits=14,
         decimal_places=2,
         required=False,
         help_text="Replacement provider charge. Cannot be lower than completed payments.",
     )
-    note = serializers.CharField(required=False, allow_blank=True)
+    note = serializers.CharField(required=False, allow_blank=True, max_length=2000)
     status = serializers.ChoiceField(
         choices=DeliveryStatus.choices,
         required=False,
         help_text="Next workflow status. Invalid transitions return 409.",
     )
 
+    def validate_tracking_number(self, value):
+        return clean_code(value, max_length=100, required=False)
+
+    def validate_rider_name(self, value):
+        return clean_plain_text(value, max_length=150, required=False)
+
+    def validate_rider_phone(self, value):
+        return clean_phone(value, max_length=30, required=False)
+
     def validate_provider_charge(self, value):
         if Decimal(value) < 0:
             raise serializers.ValidationError("Provider charge cannot be negative.")
         return value
+
+    def validate_note(self, value):
+        return clean_plain_text(value, max_length=2000, required=False, allow_newlines=True)
 
 
 class DeliveryStatusSerializer(serializers.Serializer):
@@ -207,14 +252,30 @@ class DeliveryPaymentWriteSerializer(serializers.Serializer):
         default=DeliveryPaymentStatus.COMPLETED,
         help_text="Defaults to completed.",
     )
-    reference_number = serializers.CharField(required=False, allow_blank=True, default="")
-    note = serializers.CharField(required=False, allow_blank=True, default="")
+    reference_number = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=100,
+    )
+    note = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=2000,
+    )
     paid_at = serializers.DateTimeField(required=False, allow_null=True)
 
     def validate_amount(self, value):
         if Decimal(value) <= 0:
             raise serializers.ValidationError("Amount must be greater than zero.")
         return value
+
+    def validate_reference_number(self, value):
+        return clean_code(value, max_length=100, required=False)
+
+    def validate_note(self, value):
+        return clean_plain_text(value, max_length=2000, required=False, allow_newlines=True)
 
 
 class DeliverySuccessSerializer(serializers.Serializer):
