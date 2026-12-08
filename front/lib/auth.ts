@@ -49,17 +49,26 @@ export async function refresh(): Promise<TokenPair | null> {
 }
 
 export async function logout(): Promise<void> {
-  const refreshToken = getRefreshToken();
-  const access = getAccessToken();
-
   try {
-    if (refreshToken && access) {
-      await api("/auth/logout/", {
-        method: "POST",
-        skipRefresh: true,
-        json: { refresh: refreshToken },
-      });
+    let refreshToken = getRefreshToken();
+
+    if (!refreshToken) {
+      return;
     }
+
+    // Ensure access is usable so the backend can authenticate logout and blacklist refresh.
+    if (!getAccessToken()) {
+      const tokens = await refresh();
+      if (!tokens) {
+        return;
+      }
+      refreshToken = tokens.refresh;
+    }
+
+    await api("/auth/logout/", {
+      method: "POST",
+      json: { refresh: refreshToken },
+    });
   } catch {
     // Best-effort blacklist; always clear local tokens.
   } finally {

@@ -43,14 +43,11 @@ export default function InstallAppButton({
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(
     null,
   );
-  const [standalone, setStandalone] = useState(false);
-  const [ios, setIos] = useState(false);
+  const [standalone] = useState(() => isStandaloneDisplay());
+  const [ios] = useState(() => isIos());
   const [dismissedHint, setDismissedHint] = useState(false);
 
   useEffect(() => {
-    setStandalone(isStandaloneDisplay());
-    setIos(isIos());
-
     const onBeforeInstall = (event: Event) => {
       event.preventDefault();
       setDeferred(event as BeforeInstallPromptEvent);
