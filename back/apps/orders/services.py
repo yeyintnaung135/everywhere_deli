@@ -6,10 +6,17 @@ from rest_framework.exceptions import ValidationError
 
 from apps.common.exceptions import ConflictError
 from apps.customers.models import Customer
-from apps.orders.models import Order, OrderItem, OrderStatus
+from apps.orders.models import (
+    FulfillmentChannel,
+    Order,
+    OrderItem,
+    OrderPaymentType,
+    OrderStatus,
+)
 from apps.orders.selectors import get_order
 from apps.payments.models import PaymentStatus
 from apps.products.models import Product
+from apps.shops.models import Shop
 
 TWOPLACES = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -33,6 +40,19 @@ CANCELABLE_STATUSES = {
     OrderStatus.PENDING,
     OrderStatus.CONFIRMED,
     OrderStatus.PROCESSING,
+}
+
+SETTLEMENT_FIELDS = {
+    "other_receivable",
+    "other_payable",
+    "cash_receive",
+    "cash_received_from_royal",
+    "royal_amount",
+    "royal_receive_date",
+    "royal_payment_status",
+    "royal_receive_amount",
+    "cash_paid_at",
+    "cash_paid_amount",
 }
 
 
@@ -79,6 +99,15 @@ def _customer_instance(customer):
     return instance
 
 
+def _shop_instance(shop):
+    if isinstance(shop, Shop):
+        return shop
+    instance = Shop.objects.filter(pk=shop).first()
+    if instance is None:
+        raise ValidationError({"shop": ["Shop not found."]})
+    return instance
+
+
 def _product_instance(product):
     if isinstance(product, Product):
         return product
@@ -122,7 +151,7 @@ def _prepare_items(items):
     return prepared
 
 
-def _totals(prepared_items, discount_amount, delivery_fee):
+def _totals_from_items(prepared_items, discount_amount, delivery_fee):
     discount_amount = money(discount_amount or ZERO)
     delivery_fee = money(delivery_fee or ZERO)
     if discount_amount < ZERO:
@@ -137,11 +166,28 @@ def _totals(prepared_items, discount_amount, delivery_fee):
     total_amount = money(subtotal - discount_amount + delivery_fee)
     if total_amount < ZERO:
         raise ValidationError({"total_amount": ["Order total cannot be negative."]})
-    return subtotal, discount_amount, delivery_fee, total_amount
+    return subtotal, discount_amount, delivery_fee, total_amount, subtotal
+
+
+def _totals_from_cod(original_amount, delivery_fee, total_amount=None, discount_amount=ZERO):
+    original_amount = money(original_amount or ZERO)
+    delivery_fee = money(delivery_fee or ZERO)
+    discount_amount = money(discount_amount or ZERO)
+    if delivery_fee < ZERO:
+        raise ValidationError({"delivery_fee": ["Delivery fee cannot be negative."]})
+    if discount_amount < ZERO:
+        raise ValidationError({"discount_amount": ["Discount cannot be negative."]})
+    if total_amount is None:
+        total_amount = money(original_amount - discount_amount + delivery_fee)
+    else:
+        total_amount = money(total_amount)
+    return original_amount, discount_amount, delivery_fee, total_amount
 
 
 def _replace_items(order, prepared_items):
     order.items.all().delete()
+    if not prepared_items:
+        return
     OrderItem.objects.bulk_create(
         [
             OrderItem(
@@ -160,7 +206,7 @@ def _replace_items(order, prepared_items):
 def _assert_editable(order):
     if order.status not in EDITABLE_STATUSES:
         raise ConflictError(
-            "Order items and charges can only be changed before shipping."
+            "Order charges can only be changed before shipping."
         )
 
 
@@ -177,23 +223,75 @@ def apply_status_transition(order, new_status):
     return order
 
 
+def _apply_settlement(order, fields):
+    for field in SETTLEMENT_FIELDS:
+        if field in fields:
+            value = fields[field]
+            if field.endswith("_amount") or field in {
+                "other_receivable",
+                "other_payable",
+                "cash_receive",
+                "cash_received_from_royal",
+            }:
+                setattr(order, field, money(value or ZERO))
+            elif field == "royal_payment_status":
+                setattr(order, field, value or "")
+            else:
+                setattr(order, field, value)
+
+
 @transaction.atomic
-def create_order(*, customer, items, discount_amount=ZERO, delivery_fee=ZERO, note=""):
+def create_order(
+    *,
+    customer,
+    shop,
+    items=None,
+    pickup_date=None,
+    original_amount=ZERO,
+    discount_amount=ZERO,
+    delivery_fee=ZERO,
+    total_amount=None,
+    payment_type=OrderPaymentType.CASH_PAID,
+    fulfillment_channel=FulfillmentChannel.DELIVERY,
+    note="",
+    **settlement,
+):
     customer = _customer_instance(customer)
     if not customer.is_active:
         raise ValidationError({"customer": ["Inactive customers cannot be used for orders."]})
-    prepared = _prepare_items(items)
-    subtotal, discount_amount, delivery_fee, total_amount = _totals(
-        prepared, discount_amount, delivery_fee
-    )
+
+    shop = _shop_instance(shop)
+    if not shop.is_active:
+        raise ValidationError({"shop": ["Inactive shops cannot be used for orders."]})
+
+    prepared = []
+    if items:
+        prepared = _prepare_items(items)
+        subtotal, discount_amount, delivery_fee, total_amount, original_amount = (
+            _totals_from_items(prepared, discount_amount, delivery_fee)
+        )
+    else:
+        original_amount, discount_amount, delivery_fee, total_amount = _totals_from_cod(
+            original_amount,
+            delivery_fee,
+            total_amount=total_amount,
+            discount_amount=discount_amount,
+        )
+        subtotal = original_amount
+
     order = None
     last_error = None
     for _ in range(5):
         try:
             order = Order.objects.create(
                 order_number=generate_order_number(),
+                shop=shop,
                 customer=customer,
+                pickup_date=pickup_date,
                 status=OrderStatus.PENDING,
+                payment_type=payment_type or OrderPaymentType.CASH_PAID,
+                fulfillment_channel=fulfillment_channel or FulfillmentChannel.DELIVERY,
+                original_amount=original_amount,
                 subtotal=subtotal,
                 discount_amount=discount_amount,
                 delivery_fee=delivery_fee,
@@ -205,21 +303,42 @@ def create_order(*, customer, items, discount_amount=ZERO, delivery_fee=ZERO, no
             last_error = exc
     if order is None:
         raise ConflictError("Could not allocate a unique order number.") from last_error
-    _replace_items(order, prepared)
+
+    _apply_settlement(order, settlement)
+    if any(field in settlement for field in SETTLEMENT_FIELDS):
+        order.save()
+
+    if prepared:
+        _replace_items(order, prepared)
     return get_order(order.id)
 
 
 @transaction.atomic
 def update_order(order, **fields):
-    order = Order.objects.select_for_update().select_related("customer").get(pk=order.pk)
+    order = (
+        Order.objects.select_for_update()
+        .select_related("customer", "shop")
+        .get(pk=order.pk)
+    )
     next_status = fields.pop("status", None)
     items = fields.pop("items", None)
     customer = fields.pop("customer", None)
+    shop = fields.pop("shop", None)
+
+    charge_keys = {
+        "discount_amount",
+        "delivery_fee",
+        "original_amount",
+        "total_amount",
+        "payment_type",
+        "fulfillment_channel",
+        "pickup_date",
+    }
     wants_charge_edit = bool(
         items is not None
         or customer is not None
-        or "discount_amount" in fields
-        or "delivery_fee" in fields
+        or shop is not None
+        or any(key in fields for key in charge_keys)
     )
     if wants_charge_edit:
         _assert_editable(order)
@@ -232,42 +351,66 @@ def update_order(order, **fields):
             )
         order.customer = customer
 
+    if shop is not None:
+        shop = _shop_instance(shop)
+        if not shop.is_active:
+            raise ValidationError({"shop": ["Inactive shops cannot be used for orders."]})
+        order.shop = shop
+
     if "note" in fields:
         order.note = fields["note"] or ""
 
-    if items is not None or "discount_amount" in fields or "delivery_fee" in fields:
+    if "pickup_date" in fields:
+        order.pickup_date = fields["pickup_date"]
+
+    if "payment_type" in fields and fields["payment_type"] is not None:
+        order.payment_type = fields["payment_type"]
+
+    if "fulfillment_channel" in fields and fields["fulfillment_channel"] is not None:
+        order.fulfillment_channel = fields["fulfillment_channel"]
+
+    money_edit = items is not None or any(
+        key in fields
+        for key in ("discount_amount", "delivery_fee", "original_amount", "total_amount")
+    )
+    if money_edit:
         if items is not None:
             prepared = _prepare_items(items)
+            discount_amount = fields.get("discount_amount", order.discount_amount)
+            delivery_fee = fields.get("delivery_fee", order.delivery_fee)
+            subtotal, discount_amount, delivery_fee, total_amount, original_amount = (
+                _totals_from_items(prepared, discount_amount, delivery_fee)
+            )
+            _replace_items(order, prepared)
         else:
-            prepared = [
-                {
-                    "product": item.product,
-                    "product_name": item.product_name,
-                    "quantity": money(item.quantity),
-                    "unit_price": money(item.unit_price),
-                    "subtotal": money(item.subtotal),
-                }
-                for item in order.items.select_related("product")
-            ]
-            if not prepared:
-                raise ValidationError({"items": ["At least one order item is required."]})
-        discount_amount = fields.get("discount_amount", order.discount_amount)
-        delivery_fee = fields.get("delivery_fee", order.delivery_fee)
-        subtotal, discount_amount, delivery_fee, total_amount = _totals(
-            prepared, discount_amount, delivery_fee
-        )
+            original_amount, discount_amount, delivery_fee, total_amount = _totals_from_cod(
+                fields.get("original_amount", order.original_amount),
+                fields.get("delivery_fee", order.delivery_fee),
+                total_amount=(
+                    fields["total_amount"] if "total_amount" in fields else None
+                ),
+                discount_amount=fields.get("discount_amount", order.discount_amount),
+            )
+            subtotal = original_amount
+            if order.items.exists() and any(
+                key in fields for key in ("original_amount", "total_amount")
+            ):
+                # Courier money edit without items leaves existing line items untouched
+                # unless items were explicitly replaced above.
+                pass
+
         paid = completed_paid_amount(order)
         if total_amount < paid:
             raise ConflictError(
                 "Order total cannot be lower than completed payments already recorded."
             )
+        order.original_amount = original_amount
         order.subtotal = subtotal
         order.discount_amount = discount_amount
         order.delivery_fee = delivery_fee
         order.total_amount = total_amount
-        if items is not None:
-            _replace_items(order, prepared)
 
+    _apply_settlement(order, fields)
     order.save()
     if next_status is not None:
         apply_status_transition(order, next_status)

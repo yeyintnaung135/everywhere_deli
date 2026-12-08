@@ -9,6 +9,7 @@ from apps.common.services import ensure_default_roles
 from apps.customers.models import Customer
 from apps.products.models import Product
 from apps.returns.models import Refund, ReturnRequest, ReturnStatus
+from apps.shops.models import Shop
 
 User = get_user_model()
 PASSWORD = "StrongPass123!"
@@ -34,6 +35,7 @@ class ReturnAPITests(TestCase):
         self.staff = make_user("staff_user", Role.STAFF)
         self.delivery_user = make_user("delivery_user", Role.DELIVERY_STAFF)
         self.customer = Customer.objects.create(name="Aung Aung", phone="09111111111")
+        self.shop = Shop.objects.create(name="Ezee Hub")
         self.product = Product.objects.create(
             name="Coca Cola",
             sku="PRD-001",
@@ -58,6 +60,7 @@ class ReturnAPITests(TestCase):
         response = self.client.post(
             "/api/v1/orders/",
             {
+                "shop": self.shop.id,
                 "customer": self.customer.id,
                 "items": [
                     {"product": self.product.id, "quantity": "2.00"},

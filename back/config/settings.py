@@ -326,6 +326,8 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "RoleEnum": "apps.common.models.Role.API_ROLE_CHOICES",
         "OrderStatusEnum": "apps.orders.models.OrderStatus.choices",
+        "OrderPaymentTypeEnum": "apps.orders.models.OrderPaymentType.choices",
+        "FulfillmentChannelEnum": "apps.orders.models.FulfillmentChannel.choices",
         "PaymentStatusEnum": "apps.payments.models.PaymentStatus.choices",
         "PaymentMethodEnum": "apps.payments.models.PaymentMethod.choices",
         "OrderPaymentStatusEnum": [
@@ -344,7 +346,7 @@ SPECTACULAR_SETTINGS = {
         {"name": "Customers", "description": "Customer records"},
         {"name": "Shops", "description": "Partner shops / OS senders"},
         {"name": "Products", "description": "Product catalog"},
-        {"name": "Orders", "description": "Orders and order items"},
+        {"name": "Orders", "description": "Delivery jobs / orders"},
         {"name": "Payments", "description": "Customer order payments"},
         {"name": "Deliveries", "description": "Delivery assignment and provider payments"},
         {"name": "Returns", "description": "Return requests and refunds"},

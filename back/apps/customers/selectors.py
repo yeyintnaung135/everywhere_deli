@@ -17,7 +17,11 @@ def parse_bool(value):
 def list_customers(*, search=None, is_active=None):
     queryset = Customer.objects.all()
     if search:
-        queryset = queryset.filter(Q(name__icontains=search) | Q(phone__icontains=search))
+        queryset = queryset.filter(
+            Q(name__icontains=search)
+            | Q(phone__icontains=search)
+            | Q(phone2__icontains=search)
+        )
     active = parse_bool(is_active) if not isinstance(is_active, bool) else is_active
     if active is not None:
         queryset = queryset.filter(is_active=active)
