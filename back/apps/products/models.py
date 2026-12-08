@@ -19,7 +19,7 @@ class Product(models.Model):
 
     class Meta:
         db_table = "products"
-        ordering = ["name"]
+        ordering = ["-created_at"]
 
     def __str__(self):
         return f"{self.sku} - {self.name}"

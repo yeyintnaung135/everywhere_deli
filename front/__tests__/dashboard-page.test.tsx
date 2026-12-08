@@ -100,13 +100,13 @@ describe("DashboardPage", () => {
     renderWithLanguage(<DashboardPage />);
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "Overview" }),
+      screen.getByRole("heading", { level: 1, name: "ခြုံငုံသုံးသပ်ချက်" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Total Orders")).toBeInTheDocument();
+    expect(screen.getByText("အော်ဒါစုစုပေါင်း")).toBeInTheDocument();
     expect(await screen.findByText("1,284")).toBeInTheDocument();
-    expect(screen.getByText("Recent Orders")).toBeInTheDocument();
+    expect(screen.getByText("နောက်ဆုံးအော်ဒါများ")).toBeInTheDocument();
     expect(await screen.findByText("ORD-1024")).toBeInTheDocument();
-    expect(screen.getByText("Welcome back, Admin User")).toBeInTheDocument();
+    expect(screen.getByText("မင်္ဂလာပါ၊ Admin User")).toBeInTheDocument();
   });
 
   it("links recent orders to the orders page", async () => {
@@ -116,9 +116,8 @@ describe("DashboardPage", () => {
       expect(listOrders).toHaveBeenCalled();
     });
 
-    expect(screen.getByRole("link", { name: "View all" })).toHaveAttribute(
-      "href",
-      "/orders",
-    );
+    expect(
+      screen.getByRole("link", { name: "အားလုံးကြည့်ရန်" }),
+    ).toHaveAttribute("href", "/orders");
   });
 });

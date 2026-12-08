@@ -893,7 +893,8 @@ export default function OrdersPage() {
                       <option value="">{t.product}</option>
                       {productOptions.map((product) => (
                         <option key={product.id} value={product.id}>
-                          {product.name} ({product.price} MMK)
+                          {product.name} ({formatMoney(Number(product.price))}{" "}
+                          MMK)
                         </option>
                       ))}
                     </select>
