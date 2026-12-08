@@ -1,8 +1,10 @@
 import { api } from "@/lib/api";
 import {
   mapOrder,
+  type ApiFulfillmentChannel,
   type ApiListMeta,
   type ApiOrder,
+  type ApiOrderPaymentType,
   type ApiOrderStatus,
   type OrderRow,
   type OrderStatusLabel,
@@ -13,6 +15,9 @@ export type ListOrdersParams = {
   pageSize?: number;
   search?: string;
   status?: ApiOrderStatus | null;
+  shop?: number | null;
+  paymentType?: ApiOrderPaymentType | null;
+  fulfillmentChannel?: ApiFulfillmentChannel | null;
 };
 
 export type ListOrdersResult = {
@@ -20,16 +25,15 @@ export type ListOrdersResult = {
   meta: ApiListMeta;
 };
 
-export type CreateOrderItemInput = {
-  product: number;
-  quantity: string;
-};
-
 export type CreateOrderInput = {
+  shop: number;
   customer: number;
-  items: CreateOrderItemInput[];
-  discount_amount?: string;
+  pickup_date?: string;
+  original_amount?: string;
   delivery_fee?: string;
+  total_amount?: string;
+  payment_type?: ApiOrderPaymentType;
+  fulfillment_channel?: ApiFulfillmentChannel;
   note?: string;
 };
 
@@ -41,9 +45,7 @@ const statusFilterMap: Record<OrderStatusLabel, ApiOrderStatus> = {
   Cancelled: "cancelled",
 };
 
-export function uiStatusToApi(
-  status: string,
-): ApiOrderStatus | null {
+export function uiStatusToApi(status: string): ApiOrderStatus | null {
   if (status === "All" || !status) {
     return null;
   }
@@ -71,6 +73,18 @@ function buildOrdersQuery(params: ListOrdersParams): string {
     query.set("status", params.status);
   }
 
+  if (params.shop != null) {
+    query.set("shop", String(params.shop));
+  }
+
+  if (params.paymentType) {
+    query.set("payment_type", params.paymentType);
+  }
+
+  if (params.fulfillmentChannel) {
+    query.set("fulfillment_channel", params.fulfillmentChannel);
+  }
+
   const qs = query.toString();
   return qs ? `/orders/?${qs}` : "/orders/";
 }
@@ -94,19 +108,32 @@ export async function createOrder(
   input: CreateOrderInput,
 ): Promise<OrderRow> {
   const payload: Record<string, unknown> = {
+    shop: input.shop,
     customer: input.customer,
-    items: input.items.map((item) => ({
-      product: item.product,
-      quantity: item.quantity,
-    })),
   };
 
-  if (input.discount_amount != null && input.discount_amount !== "") {
-    payload.discount_amount = input.discount_amount;
+  if (input.pickup_date) {
+    payload.pickup_date = input.pickup_date;
+  }
+
+  if (input.original_amount != null && input.original_amount !== "") {
+    payload.original_amount = input.original_amount;
   }
 
   if (input.delivery_fee != null && input.delivery_fee !== "") {
     payload.delivery_fee = input.delivery_fee;
+  }
+
+  if (input.total_amount != null && input.total_amount !== "") {
+    payload.total_amount = input.total_amount;
+  }
+
+  if (input.payment_type) {
+    payload.payment_type = input.payment_type;
+  }
+
+  if (input.fulfillment_channel) {
+    payload.fulfillment_channel = input.fulfillment_channel;
   }
 
   const note = input.note?.trim();

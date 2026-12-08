@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useState,
   type FormEvent,
 } from "react";
@@ -13,9 +14,11 @@ import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ApiError } from "@/lib/api";
 import { listCustomers } from "@/lib/customers";
 import { countOrders, createOrder, listOrders, uiStatusToApi } from "@/lib/orders";
-import { listProducts } from "@/lib/products";
+import { listShops } from "@/lib/shops";
 import type {
-  ApiProduct,
+  ApiFulfillmentChannel,
+  ApiOrderPaymentType,
+  ApiShop,
   CustomerRow,
   OrderRow,
 } from "@/lib/types";
@@ -33,30 +36,38 @@ import {
   CalendarDays,
   User,
   CreditCard,
-  Trash2,
+  Store,
+  MapPin,
+  Truck,
 } from "lucide-react";
 
 const translations = {
   en: {
     title: "Orders",
-    description: "Manage and track all customer orders.",
+    description: "Manage delivery jobs from shops to receivers.",
     dashboard: "Dashboard",
-    create: "Create Order",
-    total: "Total Orders",
-    pending: "Pending Orders",
-    revenue: "Total Order Amount",
-    all: "All Orders",
-    search: "Search orders...",
+    create: "Create Job",
+    total: "Total Jobs",
+    pending: "Pending Jobs",
+    revenue: "Total Collect Amount",
+    all: "All Jobs",
+    search: "Search shop, customer, order...",
     allStatus: "All Status",
-    orderId: "Order ID",
-    customer: "Customer",
-    date: "Date",
-    amount: "Amount",
+    orderId: "Job ID",
+    shop: "Shop",
+    customer: "Receiver",
+    pickupDate: "Pickup",
+    date: "Created",
+    original: "Original Amt",
+    deliveryFee: "Deli Fee",
+    amount: "Collect Amt",
+    channel: "Channel",
+    paymentType: "Pay Type",
     payment: "Payment",
     status: "Status",
     action: "Action",
-    found: "orders found",
-    noOrders: "No orders found",
+    found: "jobs found",
+    noOrders: "No delivery jobs found",
     paid: "Paid",
     unpaid: "Unpaid",
     partial: "Partial",
@@ -65,50 +76,65 @@ const translations = {
     completed: "Completed",
     cancelled: "Cancelled",
     pendingLabel: "Pending",
-    detail: "Order Details",
+    detail: "Job Details",
     phone: "Phone",
+    phone2: "Phone 2",
+    address: "Address",
+    note: "Note",
     close: "Close",
     showing: "Showing",
     of: "of",
     previous: "Previous",
     next: "Next",
     perPage: "per page",
-    createTitle: "Create Order",
-    selectCustomer: "Select customer",
-    product: "Product",
-    quantity: "Qty",
-    addItem: "Add item",
-    deliveryFee: "Delivery fee",
-    discount: "Discount",
-    note: "Note",
-    save: "Create Order",
+    createTitle: "Create Delivery Job",
+    selectShop: "Select shop",
+    selectCustomer: "Select receiver",
+    cashPaid: "Cash Paid",
+    deliChgsOnly: "Deli Chgs Only",
+    packageOnly: "Package Only",
+    channelDelivery: "Delivery",
+    channelRoyal: "Royal",
+    channelFreelance: "Freelance",
+    channelGate: "Gate",
+    channelNotDelivery: "Not Delivery",
+    channelReturn: "Return",
+    save: "Create Job",
     cancel: "Cancel",
-    customerRequired: "Customer is required.",
-    itemsRequired: "Add at least one product.",
+    shopRequired: "Shop is required.",
+    customerRequired: "Receiver is required.",
     creating: "Saving…",
     loading: "Loading…",
-    noProducts: "No products available.",
+    noShops: "No shops available.",
+    noCustomers: "No receivers available.",
+    noNote: "No note",
   },
   my: {
     title: "အော်ဒါများ",
-    description: "ဖောက်သည်အော်ဒါများကို စီမံခန့်ခွဲရန်",
+    description: "ဆိုင်မှ လက်ခံသူသို့ ပို့ဆောင်မှုများကို စီမံရန်",
     dashboard: "ပင်မစာမျက်နှာ",
-    create: "အော်ဒါအသစ်",
-    total: "အော်ဒါစုစုပေါင်း",
-    pending: "စောင့်ဆိုင်းနေသောအော်ဒါ",
-    revenue: "အော်ဒါတန်ဖိုးစုစုပေါင်း",
-    all: "အော်ဒါအားလုံး",
-    search: "အော်ဒါရှာရန်...",
+    create: "အလုပ်အသစ်",
+    total: "အလုပ်စုစုပေါင်း",
+    pending: "စောင့်ဆိုင်းနေသောအလုပ်",
+    revenue: "ကောက်ခံငွေစုစုပေါင်း",
+    all: "အလုပ်အားလုံး",
+    search: "ဆိုင်၊ လက်ခံသူ၊ အော်ဒါရှာရန်...",
     allStatus: "အခြေအနေအားလုံး",
-    orderId: "အော်ဒါနံပါတ်",
-    customer: "ဖောက်သည်",
-    date: "ရက်စွဲ",
-    amount: "ငွေပမာဏ",
+    orderId: "အလုပ်နံပါတ်",
+    shop: "ဆိုင်",
+    customer: "လက်ခံသူ",
+    pickupDate: "ကောက်ယူရက်",
+    date: "ဖန်တီးရက်",
+    original: "မူရင်းငွေ",
+    deliveryFee: "ပို့ဆောင်ခ",
+    amount: "ကောက်ခံငွေ",
+    channel: "လမ်းကြောင်း",
+    paymentType: "ငွေပေးအမျိုးအစား",
     payment: "ငွေပေးချေမှု",
     status: "အခြေအနေ",
     action: "လုပ်ဆောင်ချက်",
     found: "ခု တွေ့ရှိသည်",
-    noOrders: "အော်ဒါမတွေ့ပါ",
+    noOrders: "ပို့ဆောင်မှုအလုပ်မတွေ့ပါ",
     paid: "ပေးချေပြီး",
     unpaid: "မပေးချေရသေး",
     partial: "တစ်စိတ်တစ်ပိုင်း",
@@ -117,29 +143,38 @@ const translations = {
     completed: "ပြီးဆုံး",
     cancelled: "ပယ်ဖျက်",
     pendingLabel: "စောင့်ဆိုင်းဆဲ",
-    detail: "အော်ဒါအချက်အလက်",
+    detail: "အလုပ်အချက်အလက်",
     phone: "ဖုန်း",
+    phone2: "ဖုန်း ၂",
+    address: "လိပ်စာ",
+    note: "မှတ်ချက်",
     close: "ပိတ်ရန်",
     showing: "ပြသနေသည်",
     of: "စုစုပေါင်း",
     previous: "နောက်သို့",
     next: "ရှေ့သို့",
     perPage: "ခု / စာမျက်နှာ",
-    createTitle: "အော်ဒါအသစ်",
-    selectCustomer: "ဖောက်သည်ရွေးရန်",
-    product: "ကုန်ပစ္စည်း",
-    quantity: "အရေအတွက်",
-    addItem: "ပစ္စည်းထည့်ရန်",
-    deliveryFee: "ပို့ဆောင်ခ",
-    discount: "လျှော့စျေး",
-    note: "မှတ်ချက်",
-    save: "အော်ဒါဖန်တီးရန်",
+    createTitle: "ပို့ဆောင်မှုအလုပ်အသစ်",
+    selectShop: "ဆိုင်ရွေးရန်",
+    selectCustomer: "လက်ခံသူရွေးရန်",
+    cashPaid: "Cash Paid",
+    deliChgsOnly: "Deli Chgs Only",
+    packageOnly: "Package Only",
+    channelDelivery: "Delivery",
+    channelRoyal: "Royal",
+    channelFreelance: "Freelance",
+    channelGate: "Gate",
+    channelNotDelivery: "Not Delivery",
+    channelReturn: "Return",
+    save: "အလုပ်ဖန်တီးရန်",
     cancel: "ပယ်ဖျက်ရန်",
-    customerRequired: "ဖောက်သည်လိုအပ်သည်။",
-    itemsRequired: "ကုန်ပစ္စည်းအနည်းဆုံးတစ်ခုထည့်ပါ။",
+    shopRequired: "ဆိုင်လိုအပ်သည်။",
+    customerRequired: "လက်ခံသူလိုအပ်သည်။",
     creating: "သိမ်းနေသည်…",
     loading: "ဖွင့်နေသည်…",
-    noProducts: "ကုန်ပစ္စည်းမရှိပါ။",
+    noShops: "ဆိုင်မရှိပါ။",
+    noCustomers: "လက်ခံသူမရှိပါ။",
+    noNote: "မှတ်ချက်မရှိပါ",
   },
 };
 
@@ -152,12 +187,6 @@ const statusStyles: Record<string, string> = {
   Paid: "bg-green-50 text-green-800",
   Unpaid: "bg-red-50 text-red-800",
   Partial: "bg-amber-50 text-amber-800",
-};
-
-type DraftItem = {
-  key: string;
-  productId: string;
-  quantity: string;
 };
 
 function Badge({ value, label }: { value: string; label: string }) {
@@ -186,12 +215,11 @@ function formatMoney(amount: number) {
   return amount.toLocaleString();
 }
 
-function newDraftItem(): DraftItem {
-  return {
-    key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    productId: "",
-    quantity: "1",
-  };
+function todayInputValue() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
 }
 
 export default function OrdersPage() {
@@ -210,12 +238,17 @@ export default function OrdersPage() {
   const [pageSize, setPageSize] = useState(5);
   const [selectedOrder, setSelectedOrder] = useState<OrderRow | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [shopOptions, setShopOptions] = useState<ApiShop[]>([]);
   const [customerOptions, setCustomerOptions] = useState<CustomerRow[]>([]);
-  const [productOptions, setProductOptions] = useState<ApiProduct[]>([]);
+  const [createShopId, setCreateShopId] = useState("");
   const [createCustomerId, setCreateCustomerId] = useState("");
-  const [createItems, setCreateItems] = useState<DraftItem[]>([newDraftItem()]);
-  const [createDeliveryFee, setCreateDeliveryFee] = useState("0");
-  const [createDiscount, setCreateDiscount] = useState("0");
+  const [createPickupDate, setCreatePickupDate] = useState(todayInputValue);
+  const [createOriginalAmount, setCreateOriginalAmount] = useState("");
+  const [createDeliveryFee, setCreateDeliveryFee] = useState("");
+  const [createPaymentType, setCreatePaymentType] =
+    useState<ApiOrderPaymentType>("cash_paid");
+  const [createChannel, setCreateChannel] =
+    useState<ApiFulfillmentChannel>("delivery");
   const [createNote, setCreateNote] = useState("");
   const [createError, setCreateError] = useState("");
   const [creating, setCreating] = useState(false);
@@ -223,6 +256,12 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
+
+  const previewTotal = useMemo(() => {
+    const original = Number(createOriginalAmount) || 0;
+    const fee = Number(createDeliveryFee) || 0;
+    return original + fee;
+  }, [createOriginalAmount, createDeliveryFee]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -347,11 +386,35 @@ export default function OrdersPage() {
     return labels[value] ?? value;
   };
 
+  const paymentTypeLabel = (value: ApiOrderPaymentType) => {
+    const labels: Record<ApiOrderPaymentType, string> = {
+      cash_paid: t.cashPaid,
+      deli_chgs_only: t.deliChgsOnly,
+      package_only: t.packageOnly,
+    };
+    return labels[value] ?? value;
+  };
+
+  const channelLabel = (value: ApiFulfillmentChannel) => {
+    const labels: Record<ApiFulfillmentChannel, string> = {
+      delivery: t.channelDelivery,
+      royal: t.channelRoyal,
+      freelance: t.channelFreelance,
+      gate: t.channelGate,
+      not_delivery: t.channelNotDelivery,
+      return: t.channelReturn,
+    };
+    return labels[value] ?? value;
+  };
+
   function resetCreateForm() {
+    setCreateShopId("");
     setCreateCustomerId("");
-    setCreateItems([newDraftItem()]);
-    setCreateDeliveryFee("0");
-    setCreateDiscount("0");
+    setCreatePickupDate(todayInputValue());
+    setCreateOriginalAmount("");
+    setCreateDeliveryFee("");
+    setCreatePaymentType("cash_paid");
+    setCreateChannel("delivery");
     setCreateNote("");
     setCreateError("");
   }
@@ -362,13 +425,13 @@ export default function OrdersPage() {
     setLoadingOptions(true);
 
     try {
-      const [customersResult, productsResult] = await Promise.all([
+      const [shopsResult, customersResult] = await Promise.all([
+        listShops({ page: 1, pageSize: 100, isActive: true }),
         listCustomers({ page: 1, pageSize: 100, isActive: true }),
-        listProducts({ page: 1, pageSize: 100, isActive: true }),
       ]);
 
+      setShopOptions(shopsResult.shops);
       setCustomerOptions(customersResult.customers);
-      setProductOptions(productsResult.products);
     } catch (err) {
       setCreateError(getErrorMessage(err));
     } finally {
@@ -388,20 +451,13 @@ export default function OrdersPage() {
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
 
-    if (!createCustomerId) {
-      setCreateError(t.customerRequired);
+    if (!createShopId) {
+      setCreateError(t.shopRequired);
       return;
     }
 
-    const items = createItems
-      .filter((item) => item.productId && Number(item.quantity) > 0)
-      .map((item) => ({
-        product: Number(item.productId),
-        quantity: String(item.quantity),
-      }));
-
-    if (items.length === 0) {
-      setCreateError(t.itemsRequired);
+    if (!createCustomerId) {
+      setCreateError(t.customerRequired);
       return;
     }
 
@@ -410,10 +466,13 @@ export default function OrdersPage() {
 
     try {
       await createOrder({
+        shop: Number(createShopId),
         customer: Number(createCustomerId),
-        items,
+        pickup_date: createPickupDate || undefined,
+        original_amount: createOriginalAmount || "0",
         delivery_fee: createDeliveryFee || "0",
-        discount_amount: createDiscount || "0",
+        payment_type: createPaymentType,
+        fulfillment_channel: createChannel,
         note: createNote,
       });
       setShowCreate(false);
@@ -512,7 +571,7 @@ export default function OrdersPage() {
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
                     placeholder={t.search}
-                    className="w-36 bg-transparent text-sm text-neutral-900 outline-none placeholder:text-neutral-400 sm:w-48"
+                    className="w-36 bg-transparent text-sm text-neutral-900 outline-none placeholder:text-neutral-400 sm:w-52"
                   />
                 </div>
 
@@ -543,23 +602,32 @@ export default function OrdersPage() {
             <div
               className={`w-full overflow-x-auto ${loading ? "opacity-60" : ""}`}
             >
-              <table className="w-full min-w-[850px] text-left text-sm">
+              <table className="w-full min-w-[1100px] text-left text-sm">
                 <thead className="bg-neutral-50">
                   <tr className="border-b border-neutral-200">
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
                       {t.orderId}
                     </th>
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
+                      {t.shop}
+                    </th>
+                    <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
                       {t.customer}
                     </th>
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
-                      {t.date}
+                      {t.pickupDate}
+                    </th>
+                    <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
+                      {t.original}
+                    </th>
+                    <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
+                      {t.deliveryFee}
                     </th>
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
                       {t.amount}
                     </th>
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
-                      {t.payment}
+                      {t.channel}
                     </th>
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
                       {t.status}
@@ -582,6 +650,10 @@ export default function OrdersPage() {
                         </span>
                       </td>
 
+                      <td className="px-5 py-5 font-semibold text-neutral-950">
+                        {order.shop}
+                      </td>
+
                       <td className="px-5 py-5">
                         <p className="font-semibold text-neutral-950">
                           {order.customer}
@@ -592,7 +664,15 @@ export default function OrdersPage() {
                       </td>
 
                       <td className="whitespace-nowrap px-5 py-5 font-medium text-neutral-700">
-                        {order.date}
+                        {order.pickupDate}
+                      </td>
+
+                      <td className="whitespace-nowrap px-5 py-5 font-bold tabular-nums text-neutral-950">
+                        {formatMoney(order.originalAmount)}
+                      </td>
+
+                      <td className="whitespace-nowrap px-5 py-5 font-bold tabular-nums text-neutral-950">
+                        {formatMoney(order.deliveryFee)}
                       </td>
 
                       <td className="whitespace-nowrap px-5 py-5">
@@ -604,11 +684,8 @@ export default function OrdersPage() {
                         </span>
                       </td>
 
-                      <td className="px-5 py-5">
-                        <Badge
-                          value={order.payment}
-                          label={statusLabel(order.payment)}
-                        />
+                      <td className="px-5 py-5 text-neutral-800">
+                        {channelLabel(order.channel)}
                       </td>
 
                       <td className="px-5 py-5">
@@ -634,7 +711,7 @@ export default function OrdersPage() {
                   {!loading && orders.length === 0 && (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={10}
                         className="px-5 py-12 text-center text-neutral-600"
                       >
                         <ShoppingCart
@@ -653,11 +730,13 @@ export default function OrdersPage() {
               <div className="flex flex-wrap items-center gap-3 text-sm text-neutral-600">
                 <span>
                   {t.showing}{" "}
-                  <strong className="text-neutral-950">
+                  <span className="font-semibold text-neutral-950">
                     {startItem}-{endItem}
-                  </strong>{" "}
+                  </span>{" "}
                   {t.of}{" "}
-                  <strong className="text-neutral-950">{resultCount}</strong>
+                  <span className="font-semibold text-neutral-950">
+                    {resultCount}
+                  </span>
                 </span>
 
                 <select
@@ -704,7 +783,9 @@ export default function OrdersPage() {
 
                 <button
                   type="button"
-                  disabled={currentPage >= totalPages || loading}
+                  disabled={
+                    currentPage >= totalPages || resultCount === 0 || loading
+                  }
                   onClick={() => setCurrentPage((page) => page + 1)}
                   className="flex items-center gap-1 rounded-lg border border-neutral-200 px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -723,77 +804,126 @@ export default function OrdersPage() {
           onClick={() => setSelectedOrder(null)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-5 flex items-center justify-between">
               <h2 className="text-lg font-bold text-neutral-950">{t.detail}</h2>
-
               <button
                 type="button"
                 onClick={() => setSelectedOrder(null)}
-                aria-label="Close"
                 className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100"
+                aria-label="Close"
               >
                 <X size={20} />
               </button>
             </div>
 
-            <div className="mb-5 rounded-xl bg-neutral-50 p-4">
-              <p className="text-xs font-medium text-neutral-500">
-                {t.orderId}
-              </p>
-              <p className="mt-1 text-xl font-bold text-neutral-950">
+            <div className="mb-5">
+              <p className="text-xl font-bold text-neutral-950">
                 {selectedOrder.id}
               </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Badge
+                  value={selectedOrder.status}
+                  label={statusLabel(selectedOrder.status)}
+                />
+                <Badge
+                  value={selectedOrder.payment}
+                  label={statusLabel(selectedOrder.payment)}
+                />
+              </div>
             </div>
 
             <div className="space-y-4 text-sm">
-              <div className="flex items-center gap-3">
-                <User size={18} className="text-neutral-500" />
+              <div>
+                <p className="mb-1 text-neutral-500">{t.shop}</p>
+                <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                  <Store size={15} />
+                  {selectedOrder.shop}
+                </p>
+              </div>
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.customer}</p>
+                <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                  <User size={15} />
+                  {selectedOrder.customer}
+                </p>
+              </div>
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.phone}</p>
+                <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                  <Phone size={15} />
+                  {selectedOrder.phone}
+                </p>
+              </div>
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.phone2}</p>
+                <p className="font-semibold text-neutral-900">
+                  {selectedOrder.phone2}
+                </p>
+              </div>
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.address}</p>
+                <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                  <MapPin size={15} />
+                  {selectedOrder.address}
+                </p>
+              </div>
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.pickupDate}</p>
+                <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                  <CalendarDays size={15} />
+                  {selectedOrder.pickupDate}
+                </p>
+              </div>
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.channel}</p>
+                <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                  <Truck size={15} />
+                  {channelLabel(selectedOrder.channel)}
+                </p>
+              </div>
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.paymentType}</p>
+                <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                  <CreditCard size={15} />
+                  {paymentTypeLabel(selectedOrder.paymentType)}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3 border-t border-neutral-100 pt-4">
                 <div>
-                  <p className="text-xs text-neutral-500">{t.customer}</p>
-                  <p className="font-semibold text-neutral-950">
-                    {selectedOrder.customer}
+                  <p className="text-xs text-neutral-500">{t.original}</p>
+                  <p className="mt-1 font-bold text-neutral-950">
+                    {formatMoney(selectedOrder.originalAmount)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-neutral-500">{t.deliveryFee}</p>
+                  <p className="mt-1 font-bold text-neutral-950">
+                    {formatMoney(selectedOrder.deliveryFee)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-neutral-500">{t.amount}</p>
+                  <p className="mt-1 font-bold text-neutral-950">
+                    {formatMoney(selectedOrder.amount)} MMK
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                <Phone size={18} className="text-neutral-500" />
-                <div>
-                  <p className="text-xs text-neutral-500">{t.phone}</p>
-                  <p className="font-semibold text-neutral-950">
-                    {selectedOrder.phone}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <CalendarDays size={18} className="text-neutral-500" />
-                <div>
-                  <p className="text-xs text-neutral-500">{t.date}</p>
-                  <p className="font-semibold text-neutral-950">
-                    {selectedOrder.date}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <CreditCard size={18} className="text-neutral-500" />
-                <div>
-                  <p className="text-xs text-neutral-500">{t.payment}</p>
-                  <Badge
-                    value={selectedOrder.payment}
-                    label={statusLabel(selectedOrder.payment)}
-                  />
-                </div>
-              </div>
-
-              <div className="border-t border-neutral-100 pt-4">
-                <p className="text-xs text-neutral-500">{t.amount}</p>
-                <p className="mt-1 text-xl font-bold text-neutral-950">
-                  {formatMoney(selectedOrder.amount)} MMK
+              <div>
+                <p className="mb-1 text-neutral-500">{t.note}</p>
+                <p className="font-semibold text-neutral-900">
+                  {selectedOrder.note || t.noNote}
                 </p>
               </div>
             </div>
@@ -825,23 +955,46 @@ export default function OrdersPage() {
               <button
                 type="button"
                 onClick={closeCreate}
+                disabled={creating}
+                className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100 disabled:opacity-40"
                 aria-label="Close"
-                className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100"
               >
                 <X size={20} />
               </button>
             </div>
 
-            <form className="space-y-4" onSubmit={(e) => void handleCreate(e)}>
+            <form className="space-y-4" onSubmit={handleCreate}>
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-neutral-600">
+                <label className="mb-1 block text-sm text-neutral-500">
+                  {t.shop}
+                </label>
+                <select
+                  value={createShopId}
+                  onChange={(e) => setCreateShopId(e.target.value)}
+                  disabled={creating || loadingOptions}
+                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                >
+                  <option value="">{t.selectShop}</option>
+                  {shopOptions.map((shop) => (
+                    <option key={shop.id} value={shop.id}>
+                      {shop.name}
+                    </option>
+                  ))}
+                </select>
+                {!loadingOptions && shopOptions.length === 0 ? (
+                  <p className="mt-1 text-xs text-neutral-500">{t.noShops}</p>
+                ) : null}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm text-neutral-500">
                   {t.customer}
                 </label>
                 <select
                   value={createCustomerId}
                   onChange={(e) => setCreateCustomerId(e.target.value)}
-                  disabled={loadingOptions || creating}
-                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none"
+                  disabled={creating || loadingOptions}
+                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
                 >
                   <option value="">{t.selectCustomer}</option>
                   {customerOptions.map((customer) => (
@@ -850,135 +1003,114 @@ export default function OrdersPage() {
                     </option>
                   ))}
                 </select>
+                {!loadingOptions && customerOptions.length === 0 ? (
+                  <p className="mt-1 text-xs text-neutral-500">
+                    {t.noCustomers}
+                  </p>
+                ) : null}
               </div>
 
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-neutral-600">
-                    {t.product}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCreateItems((items) => [...items, newDraftItem()])
-                    }
-                    disabled={creating || productOptions.length === 0}
-                    className="text-xs font-semibold text-orange-600 hover:text-orange-700 disabled:opacity-40"
-                  >
-                    {t.addItem}
-                  </button>
-                </div>
-
-                {productOptions.length === 0 && !loadingOptions ? (
-                  <p className="text-sm text-neutral-600">{t.noProducts}</p>
-                ) : null}
-
-                {createItems.map((item, index) => (
-                  <div key={item.key} className="flex gap-2">
-                    <select
-                      value={item.productId}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        setCreateItems((items) =>
-                          items.map((row, rowIndex) =>
-                            rowIndex === index
-                              ? { ...row, productId: value }
-                              : row,
-                          ),
-                        );
-                      }}
-                      disabled={creating || loadingOptions}
-                      className="min-w-0 flex-1 rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none"
-                    >
-                      <option value="">{t.product}</option>
-                      {productOptions.map((product) => (
-                        <option key={product.id} value={product.id}>
-                          {product.name} ({formatMoney(Number(product.price))}{" "}
-                          MMK)
-                        </option>
-                      ))}
-                    </select>
-
-                    <input
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={item.quantity}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        setCreateItems((items) =>
-                          items.map((row, rowIndex) =>
-                            rowIndex === index
-                              ? { ...row, quantity: value }
-                              : row,
-                          ),
-                        );
-                      }}
-                      disabled={creating}
-                      aria-label={t.quantity}
-                      className="w-20 rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none"
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCreateItems((items) =>
-                          items.length === 1
-                            ? [newDraftItem()]
-                            : items.filter((_, rowIndex) => rowIndex !== index),
-                        )
-                      }
-                      disabled={creating}
-                      aria-label="Remove item"
-                      className="rounded-xl p-2.5 text-neutral-500 hover:bg-neutral-100"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                ))}
+              <div>
+                <label className="mb-1 block text-sm text-neutral-500">
+                  {t.pickupDate}
+                </label>
+                <input
+                  type="date"
+                  value={createPickupDate}
+                  onChange={(e) => setCreatePickupDate(e.target.value)}
+                  disabled={creating}
+                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-neutral-600">
-                    {t.deliveryFee}
+                  <label className="mb-1 block text-sm text-neutral-500">
+                    {t.original}
                   </label>
                   <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={createDeliveryFee}
-                    onChange={(e) => setCreateDeliveryFee(e.target.value)}
+                    value={createOriginalAmount}
+                    onChange={(e) => setCreateOriginalAmount(e.target.value)}
                     disabled={creating}
-                    className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm outline-none"
+                    inputMode="decimal"
+                    placeholder="0"
+                    className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-neutral-600">
-                    {t.discount}
+                  <label className="mb-1 block text-sm text-neutral-500">
+                    {t.deliveryFee}
                   </label>
                   <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={createDiscount}
-                    onChange={(e) => setCreateDiscount(e.target.value)}
+                    value={createDeliveryFee}
+                    onChange={(e) => setCreateDeliveryFee(e.target.value)}
                     disabled={creating}
-                    className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm outline-none"
+                    inputMode="decimal"
+                    placeholder="0"
+                    className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
                   />
                 </div>
               </div>
 
+              <p className="text-sm text-neutral-600">
+                {t.amount}:{" "}
+                <span className="font-semibold text-neutral-950">
+                  {formatMoney(previewTotal)} MMK
+                </span>
+              </p>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-sm text-neutral-500">
+                    {t.paymentType}
+                  </label>
+                  <select
+                    value={createPaymentType}
+                    onChange={(e) =>
+                      setCreatePaymentType(
+                        e.target.value as ApiOrderPaymentType,
+                      )
+                    }
+                    disabled={creating}
+                    className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  >
+                    <option value="cash_paid">{t.cashPaid}</option>
+                    <option value="deli_chgs_only">{t.deliChgsOnly}</option>
+                    <option value="package_only">{t.packageOnly}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm text-neutral-500">
+                    {t.channel}
+                  </label>
+                  <select
+                    value={createChannel}
+                    onChange={(e) =>
+                      setCreateChannel(e.target.value as ApiFulfillmentChannel)
+                    }
+                    disabled={creating}
+                    className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  >
+                    <option value="delivery">{t.channelDelivery}</option>
+                    <option value="royal">{t.channelRoyal}</option>
+                    <option value="freelance">{t.channelFreelance}</option>
+                    <option value="gate">{t.channelGate}</option>
+                    <option value="not_delivery">{t.channelNotDelivery}</option>
+                    <option value="return">{t.channelReturn}</option>
+                  </select>
+                </div>
+              </div>
+
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-neutral-600">
+                <label className="mb-1 block text-sm text-neutral-500">
                   {t.note}
                 </label>
                 <textarea
                   value={createNote}
                   onChange={(e) => setCreateNote(e.target.value)}
                   disabled={creating}
-                  rows={2}
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm outline-none"
+                  rows={3}
+                  className="w-full resize-none rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
                 />
               </div>
 

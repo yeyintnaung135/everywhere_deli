@@ -70,6 +70,15 @@ export type ApiOrderCustomer = {
   id: number;
   name: string;
   phone: string;
+  phone2?: string;
+  address?: string;
+  is_active: boolean;
+};
+
+export type ApiOrderShop = {
+  id: number;
+  name: string;
+  phone: string;
   is_active: boolean;
 };
 
@@ -82,12 +91,30 @@ export type ApiOrderItem = {
   subtotal: string;
 };
 
+export type ApiOrderPaymentType =
+  | "cash_paid"
+  | "deli_chgs_only"
+  | "package_only";
+
+export type ApiFulfillmentChannel =
+  | "delivery"
+  | "royal"
+  | "freelance"
+  | "gate"
+  | "not_delivery"
+  | "return";
+
 export type ApiOrder = {
   id: number;
   order_number: string;
+  shop: ApiOrderShop | null;
   customer: ApiOrderCustomer;
+  pickup_date: string | null;
   status: ApiOrderStatus;
+  payment_type: ApiOrderPaymentType;
+  fulfillment_channel: ApiFulfillmentChannel;
   items: ApiOrderItem[];
+  original_amount: string;
   subtotal: string;
   discount_amount: string;
   delivery_fee: string;
@@ -125,12 +152,22 @@ export type OrderStatusLabel =
 
 export type OrderRow = {
   id: string;
+  dbId: number;
+  shop: string;
   customer: string;
   phone: string;
+  phone2: string;
+  address: string;
+  pickupDate: string;
   date: string;
+  originalAmount: number;
+  deliveryFee: number;
   amount: number;
+  paymentType: ApiOrderPaymentType;
+  channel: ApiFulfillmentChannel;
   payment: OrderPayment;
   status: OrderStatusLabel;
+  note: string;
 };
 
 function formatDisplayDate(iso: string): string {
@@ -187,12 +224,24 @@ export function mapPaymentStatus(status: ApiPaymentStatus): OrderPayment {
 export function mapOrder(order: ApiOrder): OrderRow {
   return {
     id: order.order_number,
+    dbId: order.id,
+    shop: order.shop?.name ?? "—",
     customer: order.customer?.name ?? "—",
     phone: order.customer?.phone ?? "—",
+    phone2: order.customer?.phone2?.trim() || "—",
+    address: order.customer?.address?.trim() || "—",
+    pickupDate: order.pickup_date
+      ? formatDisplayDate(`${order.pickup_date}T00:00:00`)
+      : "—",
     date: formatDisplayDate(order.created_at),
+    originalAmount: Number(order.original_amount) || 0,
+    deliveryFee: Number(order.delivery_fee) || 0,
     amount: Number(order.total_amount) || 0,
+    paymentType: order.payment_type ?? "cash_paid",
+    channel: order.fulfillment_channel ?? "delivery",
     payment: mapPaymentStatus(order.payment_status),
     status: mapOrderStatus(order.status),
+    note: order.note?.trim() || "",
   };
 }
 
