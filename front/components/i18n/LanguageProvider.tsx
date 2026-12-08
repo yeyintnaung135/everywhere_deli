@@ -3,7 +3,6 @@
 import {
   createContext,
   useContext,
-  useEffect,
   useState,
   type ReactNode,
 } from "react";
@@ -18,20 +17,20 @@ type LanguageContextType = {
 
 const LanguageContext = createContext<LanguageContextType | null>(null);
 
+function readStoredLanguage(): Language {
+  if (typeof window === "undefined") {
+    return "my";
+  }
+
+  const saved = localStorage.getItem("everywheredeli-language");
+  return saved === "en" || saved === "my" ? saved : "my";
+}
+
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguageState] = useState<Language>("my");
-
-  useEffect(() => {
-    const saved = localStorage.getItem("everywheredeli-language");
-
-    if (saved === "my" || saved === "en") {
-      setLanguageState(saved);
-    }
-  }, []);
+  const [language, setLanguageState] = useState<Language>(readStoredLanguage);
 
   const setLanguage = (value: Language) => {
     setLanguageState(value);
-
     localStorage.setItem("everywheredeli-language", value);
   };
 

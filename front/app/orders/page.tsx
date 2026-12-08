@@ -1,9 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+} from "react";
 import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
+import { ApiError } from "@/lib/api";
+import { listCustomers } from "@/lib/customers";
+import { countOrders, createOrder, listOrders, uiStatusToApi } from "@/lib/orders";
+import { listProducts } from "@/lib/products";
+import type {
+  ApiProduct,
+  CustomerRow,
+  OrderRow,
+} from "@/lib/types";
 import {
   Search,
   Plus,
@@ -18,128 +33,8 @@ import {
   CalendarDays,
   User,
   CreditCard,
+  Trash2,
 } from "lucide-react";
-
-type Order = {
-  id: string;
-  customer: string;
-  phone: string;
-  date: string;
-  amount: number;
-  payment: "Paid" | "Unpaid" | "Partial";
-  status: "Pending" | "Processing" | "Shipping" | "Completed" | "Cancelled";
-};
-
-const initialOrders: Order[] = [
-  {
-    id: "ORD-1024",
-    customer: "Aung Aung",
-    phone: "09 123456789",
-    date: "Dec 07, 2026",
-    amount: 125000,
-    payment: "Paid",
-    status: "Completed",
-  },
-  {
-    id: "ORD-1025",
-    customer: "Su Su",
-    phone: "09 987654321",
-    date: "Dec 07, 2026",
-    amount: 85000,
-    payment: "Unpaid",
-    status: "Processing",
-  },
-  {
-    id: "ORD-1026",
-    customer: "Mg Mg",
-    phone: "09 456789123",
-    date: "Dec 06, 2026",
-    amount: 240000,
-    payment: "Paid",
-    status: "Shipping",
-  },
-  {
-    id: "ORD-1027",
-    customer: "Hla Hla",
-    phone: "09 789123456",
-    date: "Dec 06, 2026",
-    amount: 65000,
-    payment: "Partial",
-    status: "Pending",
-  },
-  {
-    id: "ORD-1028",
-    customer: "Kyaw Kyaw",
-    phone: "09 321654987",
-    date: "Dec 05, 2026",
-    amount: 150000,
-    payment: "Paid",
-    status: "Completed",
-  },
-  {
-    id: "ORD-1029",
-    customer: "Mya Mya",
-    phone: "09 222333444",
-    date: "Dec 05, 2026",
-    amount: 95000,
-    payment: "Unpaid",
-    status: "Pending",
-  },
-  {
-    id: "ORD-1030",
-    customer: "Ko Ko",
-    phone: "09 444555666",
-    date: "Dec 04, 2026",
-    amount: 180000,
-    payment: "Paid",
-    status: "Shipping",
-  },
-  {
-    id: "ORD-1031",
-    customer: "Thiri",
-    phone: "09 777888999",
-    date: "Dec 04, 2026",
-    amount: 75000,
-    payment: "Partial",
-    status: "Processing",
-  },
-  {
-    id: "ORD-1032",
-    customer: "Nay Nay",
-    phone: "09 111222333",
-    date: "Dec 03, 2026",
-    amount: 320000,
-    payment: "Paid",
-    status: "Completed",
-  },
-  {
-    id: "ORD-1033",
-    customer: "Zaw Zaw",
-    phone: "09 555666777",
-    date: "Dec 03, 2026",
-    amount: 110000,
-    payment: "Unpaid",
-    status: "Cancelled",
-  },
-  {
-    id: "ORD-1034",
-    customer: "Ei Ei",
-    phone: "09 888999000",
-    date: "Dec 02, 2026",
-    amount: 210000,
-    payment: "Paid",
-    status: "Completed",
-  },
-  {
-    id: "ORD-1035",
-    customer: "Min Min",
-    phone: "09 333444555",
-    date: "Dec 02, 2026",
-    amount: 45000,
-    payment: "Partial",
-    status: "Pending",
-  },
-];
 
 const translations = {
   en: {
@@ -178,6 +73,21 @@ const translations = {
     previous: "Previous",
     next: "Next",
     perPage: "per page",
+    createTitle: "Create Order",
+    selectCustomer: "Select customer",
+    product: "Product",
+    quantity: "Qty",
+    addItem: "Add item",
+    deliveryFee: "Delivery fee",
+    discount: "Discount",
+    note: "Note",
+    save: "Create Order",
+    cancel: "Cancel",
+    customerRequired: "Customer is required.",
+    itemsRequired: "Add at least one product.",
+    creating: "Saving…",
+    loading: "Loading…",
+    noProducts: "No products available.",
   },
   my: {
     title: "အော်ဒါများ",
@@ -215,6 +125,21 @@ const translations = {
     previous: "နောက်သို့",
     next: "ရှေ့သို့",
     perPage: "ခု / စာမျက်နှာ",
+    createTitle: "အော်ဒါအသစ်",
+    selectCustomer: "ဖောက်သည်ရွေးရန်",
+    product: "ကုန်ပစ္စည်း",
+    quantity: "အရေအတွက်",
+    addItem: "ပစ္စည်းထည့်ရန်",
+    deliveryFee: "ပို့ဆောင်ခ",
+    discount: "လျှော့စျေး",
+    note: "မှတ်ချက်",
+    save: "အော်ဒါဖန်တီးရန်",
+    cancel: "ပယ်ဖျက်ရန်",
+    customerRequired: "ဖောက်သည်လိုအပ်သည်။",
+    itemsRequired: "ကုန်ပစ္စည်းအနည်းဆုံးတစ်ခုထည့်ပါ။",
+    creating: "သိမ်းနေသည်…",
+    loading: "ဖွင့်နေသည်…",
+    noProducts: "ကုန်ပစ္စည်းမရှိပါ။",
   },
 };
 
@@ -229,64 +154,183 @@ const statusStyles: Record<string, string> = {
   Partial: "bg-amber-50 text-amber-800",
 };
 
+type DraftItem = {
+  key: string;
+  productId: string;
+  quantity: string;
+};
+
 function Badge({ value, label }: { value: string; label: string }) {
   return (
     <span
-      className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold ${statusStyles[value]}`}
+      className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold ${statusStyles[value] ?? "bg-neutral-100 text-neutral-700"}`}
     >
       {label}
     </span>
   );
 }
 
+function getErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    return error.message || "Request failed.";
+  }
+
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  return "Request failed.";
+}
+
+function formatMoney(amount: number) {
+  return amount.toLocaleString();
+}
+
+function newDraftItem(): DraftItem {
+  return {
+    key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    productId: "",
+    quantity: "1",
+  };
+}
+
 export default function OrdersPage() {
   const { language } = useLanguage();
+  const { canWrite } = useAuth();
   const t = translations[language];
 
-  const [orders] = useState(initialOrders);
+  const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [resultCount, setResultCount] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("All");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<OrderRow | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [customerOptions, setCustomerOptions] = useState<CustomerRow[]>([]);
+  const [productOptions, setProductOptions] = useState<ApiProduct[]>([]);
+  const [createCustomerId, setCreateCustomerId] = useState("");
+  const [createItems, setCreateItems] = useState<DraftItem[]>([newDraftItem()]);
+  const [createDeliveryFee, setCreateDeliveryFee] = useState("0");
+  const [createDiscount, setCreateDiscount] = useState("0");
+  const [createNote, setCreateNote] = useState("");
+  const [createError, setCreateError] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [loadingOptions, setLoadingOptions] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reloadToken, setReloadToken] = useState(0);
 
-  const filteredOrders = useMemo(() => {
-    return orders.filter((order) => {
-      const query = search.toLowerCase();
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (searchInput === search) {
+        return;
+      }
 
-      const matchesSearch =
-        order.id.toLowerCase().includes(query) ||
-        order.customer.toLowerCase().includes(query) ||
-        order.phone.includes(search);
+      setSearch(searchInput);
+      setCurrentPage(1);
+    }, 300);
 
-      const matchesStatus = status === "All" || order.status === status;
+    return () => window.clearTimeout(timer);
+  }, [searchInput, search]);
 
-      return matchesSearch && matchesStatus;
-    });
-  }, [orders, search, status]);
+  const loadStats = useCallback(async () => {
+    const [total, pending] = await Promise.all([
+      countOrders(),
+      countOrders({ status: "pending" }),
+    ]);
 
-  const totalAmount = orders.reduce((sum, order) => sum + order.amount, 0);
+    setTotalCount(total);
+    setPendingCount(pending);
+  }, []);
 
-  const pendingCount = orders.filter(
-    (order) => order.status === "Pending",
-  ).length;
+  useEffect(() => {
+    let cancelled = false;
 
-  const totalPages = Math.ceil(filteredOrders.length / pageSize);
+    async function loadSummary() {
+      try {
+        await loadStats();
+      } catch {
+        if (!cancelled) {
+          // Leave previous summary values.
+        }
+      }
+    }
 
-  const paginatedOrders = filteredOrders.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize,
-  );
+    void loadSummary();
 
-  const startItem =
-    filteredOrders.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+    return () => {
+      cancelled = true;
+    };
+  }, [loadStats, reloadToken]);
 
-  const endItem = Math.min(currentPage * pageSize, filteredOrders.length);
+  useEffect(() => {
+    let cancelled = false;
 
-  const pageNumbers = Array.from(
-    { length: totalPages },
-    (_, index) => index + 1,
-  );
+    async function load() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const { orders: rows, meta } = await listOrders({
+          page: currentPage,
+          pageSize,
+          search,
+          status: uiStatusToApi(status),
+        });
+
+        if (cancelled) {
+          return;
+        }
+
+        setOrders(rows);
+        setResultCount(meta.count);
+
+        const pageCount = Math.max(1, Math.ceil(meta.count / pageSize) || 1);
+        if (meta.count > 0 && currentPage > pageCount) {
+          setCurrentPage(pageCount);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(getErrorMessage(err));
+          setOrders([]);
+          setResultCount(0);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage, pageSize, search, status, reloadToken]);
+
+  const totalPages = Math.max(1, Math.ceil(resultCount / pageSize) || 1);
+  const startItem = resultCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const endItem = Math.min(currentPage * pageSize, resultCount);
+
+  const getPageNumbers = () => {
+    const pages: number[] = [];
+    const maxVisible = 5;
+
+    let start = Math.max(1, currentPage - 2);
+    const end = Math.min(totalPages, start + maxVisible - 1);
+    start = Math.max(1, end - maxVisible + 1);
+
+    for (let page = start; page <= end; page++) {
+      pages.push(page);
+    }
+
+    return pages;
+  };
 
   const statusLabel = (value: string) => {
     const labels: Record<string, string> = {
@@ -303,7 +347,85 @@ export default function OrdersPage() {
     return labels[value] ?? value;
   };
 
-  const formatMoney = (amount: number) => amount.toLocaleString();
+  function resetCreateForm() {
+    setCreateCustomerId("");
+    setCreateItems([newDraftItem()]);
+    setCreateDeliveryFee("0");
+    setCreateDiscount("0");
+    setCreateNote("");
+    setCreateError("");
+  }
+
+  async function openCreate() {
+    resetCreateForm();
+    setShowCreate(true);
+    setLoadingOptions(true);
+
+    try {
+      const [customersResult, productsResult] = await Promise.all([
+        listCustomers({ page: 1, pageSize: 100, isActive: true }),
+        listProducts({ page: 1, pageSize: 100, isActive: true }),
+      ]);
+
+      setCustomerOptions(customersResult.customers);
+      setProductOptions(productsResult.products);
+    } catch (err) {
+      setCreateError(getErrorMessage(err));
+    } finally {
+      setLoadingOptions(false);
+    }
+  }
+
+  function closeCreate() {
+    if (creating) {
+      return;
+    }
+
+    setShowCreate(false);
+    resetCreateForm();
+  }
+
+  async function handleCreate(event: FormEvent) {
+    event.preventDefault();
+
+    if (!createCustomerId) {
+      setCreateError(t.customerRequired);
+      return;
+    }
+
+    const items = createItems
+      .filter((item) => item.productId && Number(item.quantity) > 0)
+      .map((item) => ({
+        product: Number(item.productId),
+        quantity: String(item.quantity),
+      }));
+
+    if (items.length === 0) {
+      setCreateError(t.itemsRequired);
+      return;
+    }
+
+    setCreating(true);
+    setCreateError("");
+
+    try {
+      await createOrder({
+        customer: Number(createCustomerId),
+        items,
+        delivery_fee: createDeliveryFee || "0",
+        discount_amount: createDiscount || "0",
+        note: createNote,
+      });
+      setShowCreate(false);
+      resetCreateForm();
+      setCurrentPage(1);
+      setReloadToken((token) => token + 1);
+    } catch (err) {
+      setCreateError(getErrorMessage(err));
+    } finally {
+      setCreating(false);
+    }
+  }
 
   return (
     <div className="flex min-h-screen w-full bg-[#f8f9fb]">
@@ -311,7 +433,6 @@ export default function OrdersPage() {
 
       <main className="min-h-screen min-w-0 flex-1 bg-[#f8f9fb] p-5 pt-20 md:p-8 md:pt-8">
         <div className="w-full space-y-7">
-          {/* Header */}
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="mb-2 text-sm font-medium text-neutral-500">
@@ -327,18 +448,23 @@ export default function OrdersPage() {
               <p className="mt-1 text-sm text-neutral-600">{t.description}</p>
             </div>
 
-            <button className="flex items-center gap-2 rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-600">
-              <Plus size={18} />
-              {t.create}
-            </button>
+            {canWrite && (
+              <button
+                type="button"
+                onClick={() => void openCreate()}
+                className="flex items-center gap-2 rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-600"
+              >
+                <Plus size={18} />
+                {t.create}
+              </button>
+            )}
           </div>
 
-          {/* Statistics */}
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="rounded-2xl border border-neutral-200 bg-white p-5">
               <p className="text-sm font-medium text-neutral-600">{t.total}</p>
               <p className="mt-3 text-2xl font-bold text-neutral-950">
-                {orders.length}
+                {totalCount.toLocaleString()}
               </p>
             </div>
 
@@ -347,7 +473,7 @@ export default function OrdersPage() {
                 {t.pending}
               </p>
               <p className="mt-3 text-2xl font-bold text-neutral-950">
-                {pendingCount}
+                {pendingCount.toLocaleString()}
               </p>
             </div>
 
@@ -356,7 +482,7 @@ export default function OrdersPage() {
                 {t.revenue}
               </p>
               <p className="mt-3 text-2xl font-bold text-neutral-950">
-                {formatMoney(totalAmount)}
+                —
                 <span className="ml-2 text-sm font-semibold text-neutral-600">
                   MMK
                 </span>
@@ -364,15 +490,18 @@ export default function OrdersPage() {
             </div>
           </section>
 
-          {/* Orders Table */}
           <section className="w-full overflow-hidden rounded-2xl border border-neutral-200 bg-white">
-            {/* Toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 p-5">
               <div>
                 <h2 className="font-bold text-neutral-950">{t.all}</h2>
                 <p className="mt-1 text-xs font-medium text-neutral-500">
-                  {filteredOrders.length} {t.found}
+                  {loading ? t.loading : `${resultCount} ${t.found}`}
                 </p>
+                {error ? (
+                  <p className="mt-1 text-xs font-medium text-neutral-600">
+                    {error}
+                  </p>
+                ) : null}
               </div>
 
               <div className="flex flex-wrap gap-3">
@@ -380,11 +509,8 @@ export default function OrdersPage() {
                   <Search size={17} className="shrink-0 text-neutral-500" />
 
                   <input
-                    value={search}
-                    onChange={(e) => {
-                      setSearch(e.target.value);
-                      setCurrentPage(1);
-                    }}
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
                     placeholder={t.search}
                     className="w-36 bg-transparent text-sm text-neutral-900 outline-none placeholder:text-neutral-400 sm:w-48"
                   />
@@ -414,8 +540,9 @@ export default function OrdersPage() {
               </div>
             </div>
 
-            {/* Table */}
-            <div className="w-full overflow-x-auto">
+            <div
+              className={`w-full overflow-x-auto ${loading ? "opacity-60" : ""}`}
+            >
               <table className="w-full min-w-[850px] text-left text-sm">
                 <thead className="bg-neutral-50">
                   <tr className="border-b border-neutral-200">
@@ -444,7 +571,7 @@ export default function OrdersPage() {
                 </thead>
 
                 <tbody className="divide-y divide-neutral-100">
-                  {paginatedOrders.map((order) => (
+                  {orders.map((order) => (
                     <tr
                       key={order.id}
                       className="transition-colors hover:bg-orange-50/40"
@@ -493,6 +620,7 @@ export default function OrdersPage() {
 
                       <td className="px-5 py-5 text-center">
                         <button
+                          type="button"
                           onClick={() => setSelectedOrder(order)}
                           aria-label={`View ${order.id}`}
                           className="inline-flex rounded-lg p-2 text-neutral-600 transition hover:bg-orange-100 hover:text-orange-700"
@@ -503,7 +631,7 @@ export default function OrdersPage() {
                     </tr>
                   ))}
 
-                  {filteredOrders.length === 0 && (
+                  {!loading && orders.length === 0 && (
                     <tr>
                       <td
                         colSpan={7}
@@ -521,7 +649,6 @@ export default function OrdersPage() {
               </table>
             </div>
 
-            {/* Pagination */}
             <div className="flex flex-col gap-4 border-t border-neutral-200 bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-3 text-sm text-neutral-600">
                 <span>
@@ -530,9 +657,7 @@ export default function OrdersPage() {
                     {startItem}-{endItem}
                   </strong>{" "}
                   {t.of}{" "}
-                  <strong className="text-neutral-950">
-                    {filteredOrders.length}
-                  </strong>
+                  <strong className="text-neutral-950">{resultCount}</strong>
                 </span>
 
                 <select
@@ -552,7 +677,8 @@ export default function OrdersPage() {
 
               <div className="flex flex-wrap items-center gap-1">
                 <button
-                  disabled={currentPage === 1}
+                  type="button"
+                  disabled={currentPage === 1 || loading}
                   onClick={() => setCurrentPage((page) => page - 1)}
                   className="flex items-center gap-1 rounded-lg border border-neutral-200 px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -560,10 +686,12 @@ export default function OrdersPage() {
                   <span className="hidden sm:inline">{t.previous}</span>
                 </button>
 
-                {pageNumbers.map((page) => (
+                {getPageNumbers().map((page) => (
                   <button
+                    type="button"
                     key={page}
                     onClick={() => setCurrentPage(page)}
+                    disabled={loading}
                     className={`h-9 min-w-9 rounded-lg px-3 text-sm font-semibold transition ${
                       currentPage === page
                         ? "bg-orange-500 text-white"
@@ -575,7 +703,8 @@ export default function OrdersPage() {
                 ))}
 
                 <button
-                  disabled={currentPage >= totalPages || totalPages === 0}
+                  type="button"
+                  disabled={currentPage >= totalPages || loading}
                   onClick={() => setCurrentPage((page) => page + 1)}
                   className="flex items-center gap-1 rounded-lg border border-neutral-200 px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -588,7 +717,6 @@ export default function OrdersPage() {
         </div>
       </main>
 
-      {/* Order Detail Modal */}
       {selectedOrder && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
@@ -602,6 +730,7 @@ export default function OrdersPage() {
               <h2 className="text-lg font-bold text-neutral-950">{t.detail}</h2>
 
               <button
+                type="button"
                 onClick={() => setSelectedOrder(null)}
                 aria-label="Close"
                 className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100"
@@ -670,11 +799,210 @@ export default function OrdersPage() {
             </div>
 
             <button
+              type="button"
               onClick={() => setSelectedOrder(null)}
               className="mt-6 w-full rounded-xl bg-neutral-900 px-4 py-3 text-sm font-semibold text-white hover:bg-neutral-800"
             >
               {t.close}
             </button>
+          </div>
+        </div>
+      )}
+
+      {showCreate && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
+          onClick={closeCreate}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-5 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-neutral-950">
+                {t.createTitle}
+              </h2>
+              <button
+                type="button"
+                onClick={closeCreate}
+                aria-label="Close"
+                className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form className="space-y-4" onSubmit={(e) => void handleCreate(e)}>
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-neutral-600">
+                  {t.customer}
+                </label>
+                <select
+                  value={createCustomerId}
+                  onChange={(e) => setCreateCustomerId(e.target.value)}
+                  disabled={loadingOptions || creating}
+                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none"
+                >
+                  <option value="">{t.selectCustomer}</option>
+                  {customerOptions.map((customer) => (
+                    <option key={customer.id} value={customer.id}>
+                      {customer.name} ({customer.phone})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-neutral-600">
+                    {t.product}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCreateItems((items) => [...items, newDraftItem()])
+                    }
+                    disabled={creating || productOptions.length === 0}
+                    className="text-xs font-semibold text-orange-600 hover:text-orange-700 disabled:opacity-40"
+                  >
+                    {t.addItem}
+                  </button>
+                </div>
+
+                {productOptions.length === 0 && !loadingOptions ? (
+                  <p className="text-sm text-neutral-600">{t.noProducts}</p>
+                ) : null}
+
+                {createItems.map((item, index) => (
+                  <div key={item.key} className="flex gap-2">
+                    <select
+                      value={item.productId}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setCreateItems((items) =>
+                          items.map((row, rowIndex) =>
+                            rowIndex === index
+                              ? { ...row, productId: value }
+                              : row,
+                          ),
+                        );
+                      }}
+                      disabled={creating || loadingOptions}
+                      className="min-w-0 flex-1 rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none"
+                    >
+                      <option value="">{t.product}</option>
+                      {productOptions.map((product) => (
+                        <option key={product.id} value={product.id}>
+                          {product.name} ({product.price} MMK)
+                        </option>
+                      ))}
+                    </select>
+
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={item.quantity}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setCreateItems((items) =>
+                          items.map((row, rowIndex) =>
+                            rowIndex === index
+                              ? { ...row, quantity: value }
+                              : row,
+                          ),
+                        );
+                      }}
+                      disabled={creating}
+                      aria-label={t.quantity}
+                      className="w-20 rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCreateItems((items) =>
+                          items.length === 1
+                            ? [newDraftItem()]
+                            : items.filter((_, rowIndex) => rowIndex !== index),
+                        )
+                      }
+                      disabled={creating}
+                      aria-label="Remove item"
+                      className="rounded-xl p-2.5 text-neutral-500 hover:bg-neutral-100"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-neutral-600">
+                    {t.deliveryFee}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={createDeliveryFee}
+                    onChange={(e) => setCreateDeliveryFee(e.target.value)}
+                    disabled={creating}
+                    className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-neutral-600">
+                    {t.discount}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={createDiscount}
+                    onChange={(e) => setCreateDiscount(e.target.value)}
+                    disabled={creating}
+                    className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-neutral-600">
+                  {t.note}
+                </label>
+                <textarea
+                  value={createNote}
+                  onChange={(e) => setCreateNote(e.target.value)}
+                  disabled={creating}
+                  rows={2}
+                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm outline-none"
+                />
+              </div>
+
+              {createError ? (
+                <p className="text-sm text-neutral-600">{createError}</p>
+              ) : null}
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={closeCreate}
+                  disabled={creating}
+                  className="flex-1 rounded-xl border border-neutral-300 px-4 py-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-50 disabled:opacity-40"
+                >
+                  {t.cancel}
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating || loadingOptions}
+                  className="flex-1 rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-40"
+                >
+                  {creating ? t.creating : t.save}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
