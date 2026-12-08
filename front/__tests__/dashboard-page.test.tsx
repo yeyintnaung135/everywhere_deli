@@ -1,11 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import DashboardPage from "@/app/page";
+import { renderWithLanguage } from "./test-utils";
 
 describe("DashboardPage", () => {
   it("renders the overview heading and summary stats", () => {
-    render(<DashboardPage />);
+    renderWithLanguage(<DashboardPage />);
 
     expect(
       screen.getByRole("heading", { level: 1, name: "Overview" }),
@@ -17,7 +18,7 @@ describe("DashboardPage", () => {
   });
 
   it("links recent orders to the orders page", () => {
-    render(<DashboardPage />);
+    renderWithLanguage(<DashboardPage />);
 
     expect(screen.getByRole("link", { name: "View all" })).toHaveAttribute(
       "href",

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Package } from "lucide-react";
+import Image from "next/image";
 
 import {
   getAuthErrorMessage,
@@ -32,9 +32,14 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-neutral-50 px-4">
       <div className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-8 shadow-sm">
         <div className="mb-8 flex flex-col items-center text-center">
-          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-orange-500 text-white">
-            <Package size={24} />
-          </div>
+          <Image
+            src="/icons/icon-192.png"
+            alt="Hopohdepoh Delivery"
+            width={48}
+            height={48}
+            className="mb-4 h-12 w-12 rounded-xl object-cover"
+            priority
+          />
           <h1 className="text-xl font-bold text-neutral-950">
             Hopohdepoh Delivery
           </h1>

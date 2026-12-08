@@ -12,11 +12,11 @@ import {
   RotateCcw,
   BarChart3,
   Settings,
-  Package,
   Languages,
   Menu,
   X,
 } from "lucide-react";
+import Image from "next/image";
 
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 
@@ -50,10 +50,15 @@ export default function Sidebar() {
       {/* Mobile Header */}
       <header className="fixed inset-x-0 top-0 z-40 flex h-16 items-center justify-between border-b border-neutral-200 bg-white px-4 lg:hidden">
         <div className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-orange-500 text-white">
-            <Package size={20} />
-          </div>
-          <span className="font-bold text-neutral-950">EverywhereDeli</span>
+          <Image
+            src="/icons/icon-192.png"
+            alt="Hopohdepoh Delivery"
+            width={36}
+            height={36}
+            className="h-9 w-9 rounded-lg object-cover"
+            priority
+          />
+          <span className="font-bold text-neutral-950">Hopohdepoh Delivery</span>
         </div>
 
         <button
@@ -83,12 +88,17 @@ export default function Sidebar() {
         {/* Brand */}
         <div className="flex h-20 shrink-0 items-center justify-between border-b border-neutral-100 px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-500 text-white">
-              <Package size={22} />
-            </div>
+            <Image
+              src="/icons/icon-192.png"
+              alt="Hopohdepoh Delivery"
+              width={40}
+              height={40}
+              className="h-10 w-10 rounded-xl object-cover"
+              priority
+            />
             <div>
               <h1 className="text-lg font-bold text-neutral-950">
-                EverywhereDeli
+                Hopohdepoh Delivery
               </h1>
               <p className="text-xs text-neutral-500">Management System</p>
             </div>
