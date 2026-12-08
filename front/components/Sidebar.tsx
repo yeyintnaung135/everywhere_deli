@@ -19,6 +19,7 @@ import {
 import Image from "next/image";
 
 import { useLanguage } from "@/components/i18n/LanguageProvider";
+import InstallAppButton from "@/components/pwa/InstallAppButton";
 
 const navigation = [
   { key: "dashboard", href: "/", icon: LayoutDashboard },
@@ -181,6 +182,8 @@ export default function Sidebar() {
               </button>
             </div>
           </div>
+
+          <InstallAppButton />
 
           <Link
             href="/settings"

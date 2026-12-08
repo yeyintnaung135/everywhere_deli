@@ -1,3 +1,7 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   ShoppingCart,
   Wallet,
@@ -5,89 +9,20 @@ import {
   Search,
   Bell,
   Plus,
-  ArrowUpRight,
-  ArrowDownRight,
   Package,
   Clock,
   CheckCircle2,
 } from "lucide-react";
 
-import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
-
-const stats = [
-  {
-    title: "Total Orders",
-    value: "1,284",
-    change: "+12.5%",
-    positive: true,
-    icon: ShoppingCart,
-  },
-  {
-    title: "Pending Orders",
-    value: "48",
-    change: "-4.2%",
-    positive: true,
-    icon: Clock,
-  },
-  {
-    title: "Total Revenue",
-    value: "8.5M",
-    change: "+18.2%",
-    positive: true,
-    icon: Wallet,
-  },
-  {
-    title: "Outstanding Debt",
-    value: "1.2M",
-    change: "+5.4%",
-    positive: false,
-    icon: Package,
-  },
-];
-
-const orders = [
-  {
-    id: "#ORD-1024",
-    customer: "Aung Aung",
-    amount: "125,000",
-    payment: "Paid",
-    delivery: "Delivered",
-    status: "Completed",
-  },
-  {
-    id: "#ORD-1025",
-    customer: "Su Su",
-    amount: "85,000",
-    payment: "Unpaid",
-    delivery: "Pending",
-    status: "Processing",
-  },
-  {
-    id: "#ORD-1026",
-    customer: "Mg Mg",
-    amount: "240,000",
-    payment: "Paid",
-    delivery: "On the way",
-    status: "Shipping",
-  },
-  {
-    id: "#ORD-1027",
-    customer: "Hla Hla",
-    amount: "65,000",
-    payment: "Partial",
-    delivery: "Pending",
-    status: "Pending",
-  },
-  {
-    id: "#ORD-1028",
-    customer: "Kyaw Kyaw",
-    amount: "150,000",
-    payment: "Paid",
-    delivery: "Delivered",
-    status: "Completed",
-  },
-];
+import { useAuth } from "@/components/auth/AuthProvider";
+import { countDeliveries } from "@/lib/deliveries";
+import { countOrders, listOrders } from "@/lib/orders";
+import {
+  displayInitials,
+  displayName,
+  type OrderRow,
+} from "@/lib/types";
 
 function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
@@ -95,6 +30,7 @@ function StatusBadge({ status }: { status: string }) {
     Processing: "bg-blue-50 text-blue-700",
     Shipping: "bg-orange-50 text-orange-700",
     Pending: "bg-yellow-50 text-yellow-700",
+    Cancelled: "bg-red-50 text-red-700",
   };
 
   return (
@@ -106,18 +42,120 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+function formatCount(value: number | null): string {
+  if (value == null) {
+    return "—";
+  }
+
+  return value.toLocaleString();
+}
+
 export default function DashboardPage() {
+  const { user, canWrite } = useAuth();
+  const [totalOrders, setTotalOrders] = useState<number | null>(null);
+  const [pendingOrders, setPendingOrders] = useState<number | null>(null);
+  const [shippingOrders, setShippingOrders] = useState<number | null>(null);
+  const [completedOrders, setCompletedOrders] = useState<number | null>(null);
+  const [outForDelivery, setOutForDelivery] = useState<number | null>(null);
+  const [recentOrders, setRecentOrders] = useState<OrderRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const [
+          total,
+          pending,
+          shipping,
+          completed,
+          inTransit,
+          recent,
+        ] = await Promise.all([
+          countOrders(),
+          countOrders({ status: "pending" }),
+          countOrders({ status: "shipping" }),
+          countOrders({ status: "completed" }),
+          countDeliveries({ status: "in_transit" }),
+          listOrders({ page: 1, pageSize: 5 }),
+        ]);
+
+        if (cancelled) {
+          return;
+        }
+
+        setTotalOrders(total);
+        setPendingOrders(pending);
+        setShippingOrders(shipping);
+        setCompletedOrders(completed);
+        setOutForDelivery(inTransit);
+        setRecentOrders(recent.orders);
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error ? err.message : "Failed to load dashboard.",
+          );
+          setRecentOrders([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const welcomeName = user ? displayName(user) : "Administrator";
+  const initials = user ? displayInitials(user) : "AD";
+
+  const stats = [
+    {
+      title: "Total Orders",
+      value: formatCount(totalOrders),
+      icon: ShoppingCart,
+      showMmk: false,
+    },
+    {
+      title: "Pending Orders",
+      value: formatCount(pendingOrders),
+      icon: Clock,
+      showMmk: false,
+    },
+    {
+      title: "Total Revenue",
+      value: "—",
+      icon: Wallet,
+      showMmk: true,
+    },
+    {
+      title: "Outstanding Debt",
+      value: "—",
+      icon: Package,
+      showMmk: true,
+    },
+  ];
+
   return (
     <div className="flex min-h-screen w-full bg-[#f8f9fb] text-neutral-900">
       <Sidebar />
 
       <main className="min-h-screen min-w-0 flex-1 pt-16 lg:pt-0">
-        {/* Header */}
         <header className="sticky top-0 z-10 flex h-20 items-center justify-between border-b border-neutral-200 bg-white/90 px-5 backdrop-blur md:px-8">
           <div>
             <h2 className="text-lg font-bold">Dashboard</h2>
             <p className="hidden text-xs text-neutral-400 sm:block">
-              Welcome back, Administrator
+              Welcome back, {welcomeName}
             </p>
           </div>
 
@@ -133,35 +171,43 @@ export default function DashboardPage() {
               </kbd>
             </div>
 
-            <button className="relative rounded-xl border border-neutral-200 p-2.5 text-neutral-500 hover:bg-neutral-50">
+            <button
+              type="button"
+              className="relative rounded-xl border border-neutral-200 p-2.5 text-neutral-500 hover:bg-neutral-50"
+              aria-label="Notifications"
+            >
               <Bell size={19} />
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-orange-500 ring-2 ring-white" />
             </button>
 
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-neutral-900 text-xs font-bold text-white">
-              AD
+              {initials}
             </div>
           </div>
         </header>
 
-        {/* Content */}
         <div className="space-y-7 p-5 md:p-8">
-          {/* Page heading */}
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold tracking-tight">Overview</h1>
               <p className="mt-1 text-sm text-neutral-500">
                 Here&apos;s what&apos;s happening with your store today.
               </p>
+              {error ? (
+                <p className="mt-1 text-xs text-neutral-600">{error}</p>
+              ) : null}
             </div>
 
-            <button className="flex items-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-600">
-              <Plus size={18} />
-              Create Order
-            </button>
+            {canWrite ? (
+              <Link
+                href="/orders"
+                className="flex items-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-600"
+              >
+                <Plus size={18} />
+                Create Order
+              </Link>
+            ) : null}
           </div>
 
-          {/* Stats */}
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {stats.map((stat) => {
               const Icon = stat.icon;
@@ -183,36 +229,18 @@ export default function DashboardPage() {
                   <div className="mt-5 flex items-end justify-between">
                     <h3 className="text-2xl font-bold tracking-tight">
                       {stat.value}
-                      {stat.title === "Total Revenue" ||
-                      stat.title === "Outstanding Debt" ? (
+                      {stat.showMmk ? (
                         <span className="ml-1 text-sm font-medium text-neutral-400">
                           MMK
                         </span>
                       ) : null}
                     </h3>
-
-                    <span
-                      className={`flex items-center gap-1 text-xs font-semibold ${
-                        stat.positive ? "text-green-600" : "text-red-500"
-                      }`}
-                    >
-                      {stat.positive ? (
-                        <ArrowUpRight size={15} />
-                      ) : (
-                        <ArrowDownRight size={15} />
-                      )}
-                      {stat.change}
-                    </span>
                   </div>
-                  <p className="mt-2 text-xs text-neutral-400">
-                    Compared to last month
-                  </p>
                 </div>
               );
             })}
           </section>
 
-          {/* Quick status */}
           <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div className="flex items-center gap-4 rounded-2xl border border-neutral-200 bg-white p-5">
               <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
@@ -220,7 +248,9 @@ export default function DashboardPage() {
               </div>
               <div>
                 <p className="text-sm text-neutral-500">New Orders</p>
-                <p className="mt-1 text-xl font-bold">24</p>
+                <p className="mt-1 text-xl font-bold">
+                  {formatCount(pendingOrders)}
+                </p>
               </div>
             </div>
 
@@ -230,7 +260,9 @@ export default function DashboardPage() {
               </div>
               <div>
                 <p className="text-sm text-neutral-500">Out for Delivery</p>
-                <p className="mt-1 text-xl font-bold">18</p>
+                <p className="mt-1 text-xl font-bold">
+                  {formatCount(outForDelivery ?? shippingOrders)}
+                </p>
               </div>
             </div>
 
@@ -240,12 +272,13 @@ export default function DashboardPage() {
               </div>
               <div>
                 <p className="text-sm text-neutral-500">Completed Today</p>
-                <p className="mt-1 text-xl font-bold">36</p>
+                <p className="mt-1 text-xl font-bold">
+                  {formatCount(completedOrders)}
+                </p>
               </div>
             </div>
           </section>
 
-          {/* Recent Orders */}
           <section className="overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 p-5">
               <div>
@@ -263,7 +296,7 @@ export default function DashboardPage() {
               </Link>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className={`overflow-x-auto ${loading ? "opacity-60" : ""}`}>
               <table className="w-full min-w-[750px] text-left text-sm">
                 <thead className="bg-neutral-50 text-xs uppercase tracking-wide text-neutral-400">
                   <tr>
@@ -277,7 +310,7 @@ export default function DashboardPage() {
                 </thead>
 
                 <tbody className="divide-y divide-neutral-100">
-                  {orders.map((order) => (
+                  {recentOrders.map((order) => (
                     <tr
                       key={order.id}
                       className="transition hover:bg-neutral-50"
@@ -289,25 +322,40 @@ export default function DashboardPage() {
                         {order.customer}
                       </td>
                       <td className="px-5 py-4 font-medium">
-                        {order.amount} MMK
+                        {order.amount.toLocaleString()} MMK
                       </td>
                       <td className="px-5 py-4 text-neutral-500">
                         {order.payment}
                       </td>
                       <td className="px-5 py-4 text-neutral-500">
-                        {order.delivery}
+                        {order.status === "Shipping"
+                          ? "On the way"
+                          : order.status === "Completed"
+                            ? "Delivered"
+                            : "—"}
                       </td>
                       <td className="px-5 py-4">
                         <StatusBadge status={order.status} />
                       </td>
                     </tr>
                   ))}
+
+                  {!loading && recentOrders.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        className="px-5 py-10 text-center text-neutral-500"
+                      >
+                        No recent orders
+                      </td>
+                    </tr>
+                  ) : null}
                 </tbody>
               </table>
             </div>
 
             <div className="border-t border-neutral-100 px-5 py-4 text-center text-xs text-neutral-400">
-              Showing 5 recent orders · Demo data
+              Showing {recentOrders.length} recent orders
             </div>
           </section>
 

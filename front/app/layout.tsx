@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthGate, AuthProvider } from "@/components/auth/AuthProvider";
 import { LanguageProvider } from "@/components/i18n/LanguageProvider";
+import RegisterSW from "@/components/pwa/RegisterSW";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -48,6 +49,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="min-h-screen bg-white text-neutral-900">
         <LanguageProvider>
           <AuthProvider>
+            <RegisterSW />
             <AuthGate>{children}</AuthGate>
           </AuthProvider>
         </LanguageProvider>

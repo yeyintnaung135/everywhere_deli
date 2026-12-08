@@ -7,6 +7,7 @@ import {
   getAuthErrorMessage,
   useAuth,
 } from "@/components/auth/AuthProvider";
+import InstallAppButton from "@/components/pwa/InstallAppButton";
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -101,6 +102,10 @@ export default function LoginPage() {
             {submitting ? "Signing in…" : "Sign in"}
           </button>
         </form>
+
+        <div className="mt-4">
+          <InstallAppButton />
+        </div>
       </div>
     </div>
   );
