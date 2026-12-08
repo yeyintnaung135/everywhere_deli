@@ -7,6 +7,7 @@ from apps.common.pagination import StandardPagination
 from apps.common.permissions import CanManageCatalog, IsStaffOrAdmin
 from apps.common.responses import success_response
 from apps.common.schema import ERROR_RESPONSES
+from apps.common.validators import get_search_param
 from apps.products.filters import ProductFilter
 from apps.products.selectors import get_product, list_products
 from apps.products.serializers import (
@@ -62,7 +63,7 @@ class ProductListCreateView(APIView):
 
     def get(self, request):
         queryset = list_products(
-            search=request.query_params.get("search"),
+            search=get_search_param(request.query_params),
             is_active=request.query_params.get("is_active"),
         )
         queryset = ProductFilter(request.query_params, queryset=queryset).qs

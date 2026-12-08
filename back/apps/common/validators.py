@@ -102,3 +102,8 @@ def clean_search(value, *, max_length: int = 100) -> str:
         raise ValidationError(f"Ensure this field has no more than {max_length} characters.")
 
     return search
+
+
+def get_search_param(query_params, *, max_length: int = 100) -> str:
+    """Read `search` from query params and reject oversized payloads with 400."""
+    return clean_search(query_params.get("search"), max_length=max_length)

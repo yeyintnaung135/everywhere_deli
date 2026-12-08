@@ -7,6 +7,7 @@ from apps.common.pagination import StandardPagination
 from apps.common.permissions import CanManageReturns, IsStaffOrAdmin
 from apps.common.responses import success_response
 from apps.common.schema import ERROR_RESPONSES
+from apps.common.validators import get_search_param
 from apps.returns.filters import RefundFilter, ReturnRequestFilter
 from apps.returns.models import RefundMethod, RefundStatus, ReturnStatus
 from apps.returns.selectors import (
@@ -128,7 +129,7 @@ class ReturnListCreateView(APIView):
 
     def get(self, request):
         queryset = list_returns(
-            search=request.query_params.get("search"),
+            search=get_search_param(request.query_params),
             status=request.query_params.get("status"),
             order=request.query_params.get("order"),
         )
@@ -306,7 +307,7 @@ class RefundHistoryView(APIView):
 
     def get(self, request):
         queryset = list_refunds(
-            search=request.query_params.get("search"),
+            search=get_search_param(request.query_params),
             return_request=request.query_params.get("return_request"),
             method=request.query_params.get("method"),
             status=request.query_params.get("status"),
