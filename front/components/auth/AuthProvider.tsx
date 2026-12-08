@@ -165,31 +165,34 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }
   }, [status, isAuthenticated, isLoginRoute, router]);
 
-  if (status === "loading") {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-white text-sm text-neutral-500">
-        Loading…
-      </div>
-    );
-  }
+  const blocked =
+    status === "loading" ||
+    (!isAuthenticated && !isLoginRoute) ||
+    (isAuthenticated && isLoginRoute);
 
-  if (!isAuthenticated && !isLoginRoute) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-white text-sm text-neutral-500">
-        Redirecting…
-      </div>
-    );
-  }
+  const gateMessage =
+    status === "loading"
+      ? "Loading…"
+      : "Redirecting…";
 
-  if (isAuthenticated && isLoginRoute) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-white text-sm text-neutral-500">
-        Redirecting…
+  // Always keep `{children}` in the tree so Next.js instant-navigation
+  // validation (cacheComponents) can see route segments.
+  return (
+    <>
+      {blocked ? (
+        <div className="flex min-h-screen items-center justify-center bg-white text-sm text-neutral-500">
+          {gateMessage}
+        </div>
+      ) : null}
+      <div
+        className={blocked ? "hidden" : undefined}
+        style={blocked ? { display: "none" } : undefined}
+        aria-hidden={blocked}
+      >
+        {children}
       </div>
-    );
-  }
-
-  return <>{children}</>;
+    </>
+  );
 }
 
 export function getAuthErrorMessage(error: unknown): string {

@@ -10,16 +10,15 @@ import {
   Store,
   Package,
   Wallet,
-  Truck,
-  RotateCcw,
-  BarChart3,
-  Settings,
+  Shield,
   Languages,
+  LogOut,
   Menu,
   X,
 } from "lucide-react";
 import Image from "next/image";
 
+import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import InstallAppButton from "@/components/pwa/InstallAppButton";
 
@@ -30,15 +29,30 @@ const navigation = [
   { key: "shops", href: "/shops", icon: Store },
   { key: "products", href: "/products", icon: Package },
   { key: "payments", href: "/payments", icon: Wallet },
-  { key: "deliveries", href: "/deliveries", icon: Truck },
-  { key: "returns", href: "/returns", icon: RotateCcw },
-  { key: "reports", href: "/reports", icon: BarChart3 },
+  { key: "users", href: "/users", icon: Shield },
 ] as const;
 
 export default function Sidebar() {
   const pathname = usePathname();
   const { language, setLanguage, t } = useLanguage();
+  const { logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  async function handleLogout() {
+    if (loggingOut) {
+      return;
+    }
+
+    setLoggingOut(true);
+    setMobileOpen(false);
+
+    try {
+      await logout();
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   const navigationLabels = {
     dashboard: t.common.dashboard,
@@ -47,9 +61,7 @@ export default function Sidebar() {
     shops: t.common.shops,
     products: t.common.products,
     payments: t.common.payments,
-    deliveries: t.common.deliveries,
-    returns: t.common.returns,
-    reports: t.common.reports,
+    users: t.common.users,
   };
 
   return (
@@ -191,14 +203,19 @@ export default function Sidebar() {
 
           <InstallAppButton />
 
-          <Link
-            href="/settings"
-            onClick={() => setMobileOpen(false)}
-            className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            disabled={loggingOut}
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
           >
-            <Settings size={19} />
-            {t.common.settings}
-          </Link>
+            <LogOut size={19} />
+            {loggingOut
+              ? language === "en"
+                ? "Logging out…"
+                : "ထွက်နေသည်…"
+              : t.common.logout}
+          </button>
         </div>
       </aside>
     </>

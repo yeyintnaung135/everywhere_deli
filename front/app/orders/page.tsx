@@ -326,7 +326,7 @@ export default function OrdersPage() {
   const [customerOptions, setCustomerOptions] = useState<CustomerRow[]>([]);
   const [createShopId, setCreateShopId] = useState("");
   const [createCustomerId, setCreateCustomerId] = useState("");
-  const [createPickupDate, setCreatePickupDate] = useState(todayInputValue);
+  const [createPickupDate, setCreatePickupDate] = useState("");
   const [createOriginalAmount, setCreateOriginalAmount] = useState("");
   const [createDeliveryFee, setCreateDeliveryFee] = useState("");
   const [createPaymentType, setCreatePaymentType] =

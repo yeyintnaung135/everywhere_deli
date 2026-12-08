@@ -201,7 +201,10 @@ class RoleListView(APIView):
     post=extend_schema(
         tags=["Users"],
         summary="Create user",
-        description="Admins can create Manager, Staff, and Delivery Staff. Managers can create Staff and Delivery Staff.",
+        description=(
+            "Admins can create Admin, Manager, Staff, and Delivery Staff. "
+            "Managers can create Staff and Delivery Staff."
+        ),
         request=UserCreateSerializer,
         responses={
             201: UserSuccessSerializer,

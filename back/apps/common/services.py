@@ -18,7 +18,7 @@ ROLE_FLAGS = {
 }
 
 CREATABLE_ROLES = {
-    Role.ADMIN: {Role.MANAGER, Role.STAFF, Role.DELIVERY_STAFF},
+    Role.ADMIN: {Role.ADMIN, Role.MANAGER, Role.STAFF, Role.DELIVERY_STAFF},
     Role.MANAGER: {Role.STAFF, Role.DELIVERY_STAFF},
     Role.STAFF: set(),
     Role.DELIVERY_STAFF: set(),
@@ -50,7 +50,7 @@ def assign_role(user, role_name: str):
 def ensure_default_roles():
     defaults = {
         Role.SUPERUSER: "Legacy superuser role retained for historical rows.",
-        Role.ADMIN: "Can create Manager, Staff, and Delivery Staff users.",
+        Role.ADMIN: "Can create Admin, Manager, Staff, and Delivery Staff users.",
         Role.MANAGER: "Can create Staff and Delivery Staff users.",
         Role.STAFF: "Can operate assigned business workflows.",
         Role.DELIVERY_STAFF: "Can operate delivery workflows.",
@@ -65,8 +65,6 @@ def create_user_with_role(*, actor, username, password, role_name, email="", fir
     allowed = CREATABLE_ROLES.get(actor_role, set())
     if role_name not in allowed:
         raise PermissionDenied("You cannot create a user with that role.")
-    if role_name == Role.ADMIN:
-        raise PermissionDenied("Admin accounts cannot be created through the API.")
     if User.objects.filter(username=username).exists():
         raise ConflictError("A user with that username already exists.")
 

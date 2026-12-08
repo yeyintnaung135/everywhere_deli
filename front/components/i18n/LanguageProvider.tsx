@@ -3,6 +3,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useState,
   type ReactNode,
 } from "react";
@@ -17,21 +18,22 @@ type LanguageContextType = {
 
 const LanguageContext = createContext<LanguageContextType | null>(null);
 
-function readStoredLanguage(): Language {
-  if (typeof window === "undefined") {
-    return "my";
-  }
-
-  const saved = localStorage.getItem("everywheredeli-language");
-  return saved === "en" || saved === "my" ? saved : "my";
-}
+const LANGUAGE_STORAGE_KEY = "everywheredeli-language";
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguageState] = useState<Language>(readStoredLanguage);
+  // Keep SSR and the first client render aligned; restore localStorage after mount.
+  const [language, setLanguageState] = useState<Language>("my");
+
+  useEffect(() => {
+    const saved = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    if (saved === "en" || saved === "my") {
+      setLanguageState(saved);
+    }
+  }, []);
 
   const setLanguage = (value: Language) => {
     setLanguageState(value);
-    localStorage.setItem("everywheredeli-language", value);
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, value);
   };
 
   const t = translations[language];
