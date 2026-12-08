@@ -7,6 +7,7 @@ from apps.common.pagination import StandardPagination
 from apps.common.permissions import CanManageOrders, IsStaffOrAdmin
 from apps.common.responses import success_response
 from apps.common.schema import ERROR_RESPONSES
+from apps.common.validators import get_search_param
 from apps.orders.filters import OrderFilter
 from apps.orders.models import OrderStatus
 from apps.orders.selectors import get_order, list_orders
@@ -92,7 +93,7 @@ class OrderListCreateView(APIView):
 
     def get(self, request):
         queryset = list_orders(
-            search=request.query_params.get("search"),
+            search=get_search_param(request.query_params),
             status=request.query_params.get("status"),
             payment_status=request.query_params.get("payment_status"),
             customer=request.query_params.get("customer"),

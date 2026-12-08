@@ -6,6 +6,7 @@ from apps.common.pagination import StandardPagination
 from apps.common.permissions import IsStaffOrAdmin
 from apps.common.responses import success_response
 from apps.common.schema import ERROR_RESPONSES
+from apps.common.validators import get_search_param
 from apps.payments.filters import PaymentFilter
 from apps.payments.models import PaymentMethod, PaymentStatus
 from apps.payments.selectors import get_payment, list_payments
@@ -49,7 +50,7 @@ class PaymentListView(APIView):
 
     def get(self, request):
         queryset = list_payments(
-            search=request.query_params.get("search"),
+            search=get_search_param(request.query_params),
             order=request.query_params.get("order"),
             method=request.query_params.get("method"),
             status=request.query_params.get("status"),

@@ -88,5 +88,11 @@ def create_user_with_role(*, actor, username, password, role_name, email="", fir
         raise ValidationError({"password": list(exc.messages)}) from exc
 
     user.set_password(password)
+    try:
+        user.full_clean()
+    except DjangoValidationError as exc:
+        if hasattr(exc, "message_dict"):
+            raise ValidationError(exc.message_dict) from exc
+        raise ValidationError({"detail": list(exc.messages)}) from exc
     user.save()
     return user
