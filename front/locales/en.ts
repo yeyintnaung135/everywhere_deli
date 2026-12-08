@@ -3,6 +3,7 @@ const en = {
     dashboard: "Dashboard",
     orders: "Orders",
     customers: "Customers",
+    shops: "Shops",
     products: "Products",
     payments: "Payments",
     deliveries: "Deliveries",

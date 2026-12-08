@@ -26,6 +26,18 @@ export type ApiCustomer = {
   id: number;
   name: string;
   phone: string;
+  phone2?: string;
+  address: string;
+  note: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ApiShop = {
+  id: number;
+  name: string;
+  phone: string;
   address: string;
   note: string;
   is_active: boolean;
