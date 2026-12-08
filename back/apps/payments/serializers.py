@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from apps.common.validators import clean_code, clean_plain_text
 from apps.payments.models import Payment, PaymentMethod, PaymentStatus
 
 
@@ -47,14 +48,30 @@ class PaymentWriteSerializer(serializers.Serializer):
         default=PaymentStatus.COMPLETED,
         help_text="Defaults to completed.",
     )
-    reference_number = serializers.CharField(required=False, allow_blank=True, default="")
-    note = serializers.CharField(required=False, allow_blank=True, default="")
+    reference_number = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=100,
+    )
+    note = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=2000,
+    )
     paid_at = serializers.DateTimeField(required=False, allow_null=True)
 
     def validate_amount(self, value):
         if Decimal(value) <= 0:
             raise serializers.ValidationError("Amount must be greater than zero.")
         return value
+
+    def validate_reference_number(self, value):
+        return clean_code(value, max_length=100, required=False)
+
+    def validate_note(self, value):
+        return clean_plain_text(value, max_length=2000, required=False, allow_newlines=True)
 
 
 class PaymentSuccessSerializer(serializers.Serializer):

@@ -1,9 +1,11 @@
 from django.contrib.auth import authenticate
+from django.contrib.auth.validators import UnicodeUsernameValidator
 from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 
 from apps.common.models import Role
 from apps.common.permissions import user_role
+from apps.common.validators import clean_plain_text
 
 
 class LoginSerializer(serializers.Serializer):
@@ -102,15 +104,19 @@ class RoleSerializer(serializers.Serializer):
 
 
 class UserCreateSerializer(serializers.Serializer):
-    username = serializers.CharField(help_text="Unique username for the new account.")
+    username = serializers.CharField(
+        max_length=150,
+        validators=[UnicodeUsernameValidator()],
+        help_text="Unique username for the new account.",
+    )
     password = serializers.CharField(
         write_only=True,
         style={"input_type": "password"},
         help_text="Account password. Never returned in responses or examples.",
     )
-    email = serializers.EmailField(required=False, allow_blank=True)
-    first_name = serializers.CharField(required=False, allow_blank=True)
-    last_name = serializers.CharField(required=False, allow_blank=True)
+    email = serializers.EmailField(required=False, allow_blank=True, max_length=254)
+    first_name = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    last_name = serializers.CharField(required=False, allow_blank=True, max_length=150)
     role = serializers.ChoiceField(
         choices=(
             (Role.MANAGER, "Manager"),
@@ -119,6 +125,12 @@ class UserCreateSerializer(serializers.Serializer):
         ),
         help_text="Admins may create manager, staff, or delivery_staff. Managers may create staff or delivery_staff.",
     )
+
+    def validate_first_name(self, value):
+        return clean_plain_text(value, max_length=150, required=False)
+
+    def validate_last_name(self, value):
+        return clean_plain_text(value, max_length=150, required=False)
 
 
 class UserSerializer(serializers.Serializer):

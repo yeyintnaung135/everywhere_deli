@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from apps.common.validators import clean_plain_text
 from apps.customers.models import Customer
 from apps.orders.models import Order, OrderItem, OrderStatus
 from apps.orders.selectors import PAYMENT_PAID, PAYMENT_PARTIAL, PAYMENT_UNPAID
@@ -145,7 +146,12 @@ class OrderCreateSerializer(serializers.Serializer):
         default=Decimal("0.00"),
         help_text="Optional delivery fee.",
     )
-    note = serializers.CharField(required=False, allow_blank=True, default="")
+    note = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=2000,
+    )
 
     def validate_items(self, value):
         if not value:
@@ -161,6 +167,9 @@ class OrderCreateSerializer(serializers.Serializer):
         if Decimal(value) < 0:
             raise serializers.ValidationError("Delivery fee cannot be negative.")
         return value
+
+    def validate_note(self, value):
+        return clean_plain_text(value, max_length=2000, required=False, allow_newlines=True)
 
 
 class OrderUpdateSerializer(serializers.Serializer):
@@ -186,7 +195,7 @@ class OrderUpdateSerializer(serializers.Serializer):
         required=False,
         help_text="Replacement delivery fee.",
     )
-    note = serializers.CharField(required=False, allow_blank=True)
+    note = serializers.CharField(required=False, allow_blank=True, max_length=2000)
     status = serializers.ChoiceField(
         choices=OrderStatus.choices,
         required=False,
@@ -207,6 +216,9 @@ class OrderUpdateSerializer(serializers.Serializer):
         if Decimal(value) < 0:
             raise serializers.ValidationError("Delivery fee cannot be negative.")
         return value
+
+    def validate_note(self, value):
+        return clean_plain_text(value, max_length=2000, required=False, allow_newlines=True)
 
 
 class OrderStatusSerializer(serializers.Serializer):
