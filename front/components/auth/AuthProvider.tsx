@@ -1,0 +1,205 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { usePathname, useRouter } from "next/navigation";
+
+import { ApiError, setSessionExpiredHandler } from "@/lib/api";
+import {
+  hasStoredSession,
+  login as loginRequest,
+  logout as logoutRequest,
+  me as meRequest,
+  refresh as refreshRequest,
+} from "@/lib/auth";
+import type { ApiUser } from "@/lib/types";
+
+type AuthStatus = "loading" | "authenticated" | "unauthenticated";
+
+type AuthContextValue = {
+  user: ApiUser | null;
+  status: AuthStatus;
+  isAuthenticated: boolean;
+  canWrite: boolean;
+  login: (username: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
+};
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<ApiUser | null>(null);
+  const [status, setStatus] = useState<AuthStatus>("loading");
+  const router = useRouter();
+
+  const clearSession = useCallback(() => {
+    setUser(null);
+    setStatus("unauthenticated");
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    const nextUser = await meRequest();
+    setUser(nextUser);
+    setStatus("authenticated");
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    setSessionExpiredHandler(() => {
+      if (!cancelled) {
+        clearSession();
+        router.replace("/login");
+      }
+    });
+
+    async function bootstrap() {
+      if (!hasStoredSession()) {
+        if (!cancelled) {
+          clearSession();
+        }
+        return;
+      }
+
+      const tokens = await refreshRequest();
+
+      if (!tokens) {
+        if (!cancelled) {
+          clearSession();
+        }
+        return;
+      }
+
+      try {
+        const nextUser = await meRequest();
+
+        if (!cancelled) {
+          setUser(nextUser);
+          setStatus("authenticated");
+        }
+      } catch {
+        if (!cancelled) {
+          clearSession();
+        }
+      }
+    }
+
+    void bootstrap();
+
+    return () => {
+      cancelled = true;
+      setSessionExpiredHandler(null);
+    };
+  }, [clearSession, router]);
+
+  const login = useCallback(
+    async (username: string, password: string) => {
+      await loginRequest(username, password);
+      await refreshUser();
+      router.replace("/");
+    },
+    [refreshUser, router],
+  );
+
+  const logout = useCallback(async () => {
+    try {
+      await logoutRequest();
+    } finally {
+      clearSession();
+      router.replace("/login");
+    }
+  }, [clearSession, router]);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      status,
+      isAuthenticated: status === "authenticated" && user !== null,
+      canWrite: user !== null && user.role !== "delivery_staff",
+      login,
+      logout,
+      refreshUser,
+    }),
+    [user, status, login, logout, refreshUser],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+
+  if (!context) {
+    throw new Error("useAuth must be used inside AuthProvider");
+  }
+
+  return context;
+}
+
+export function AuthGate({ children }: { children: ReactNode }) {
+  const { status, isAuthenticated } = useAuth();
+  const pathname = usePathname();
+  const router = useRouter();
+  const isLoginRoute = pathname === "/login";
+
+  useEffect(() => {
+    if (status === "loading") {
+      return;
+    }
+
+    if (!isAuthenticated && !isLoginRoute) {
+      router.replace("/login");
+      return;
+    }
+
+    if (isAuthenticated && isLoginRoute) {
+      router.replace("/");
+    }
+  }, [status, isAuthenticated, isLoginRoute, router]);
+
+  if (status === "loading") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-white text-sm text-neutral-500">
+        Loading…
+      </div>
+    );
+  }
+
+  if (!isAuthenticated && !isLoginRoute) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-white text-sm text-neutral-500">
+        Redirecting…
+      </div>
+    );
+  }
+
+  if (isAuthenticated && isLoginRoute) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-white text-sm text-neutral-500">
+        Redirecting…
+      </div>
+    );
+  }
+
+  return <>{children}</>;
+}
+
+export function getAuthErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    return error.message || "Unable to sign in.";
+  }
+
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  return "Unable to sign in.";
+}
