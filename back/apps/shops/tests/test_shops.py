@@ -83,6 +83,23 @@ class ShopAPITests(TestCase):
         self.assertEqual(created.status_code, 201)
         self.assertEqual(created.data["data"]["phone"], "")
 
+    def test_staff_can_create_shop_with_myanmar_text(self):
+        self._auth("staff_user")
+        created = self.client.post(
+            "/api/v1/shops/",
+            {
+                "name": "ရန်ကုန်ဆိုင်",
+                "phone": "09444444444",
+                "address": "ဗဟန်းမြို့နယ်",
+                "note": "မှတ်ချက် စမ်းသပ်",
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["data"]["name"], "ရန်ကုန်ဆိုင်")
+        self.assertEqual(created.data["data"]["address"], "ဗဟန်းမြို့နယ်")
+        self.assertEqual(created.data["data"]["note"], "မှတ်ချက် စမ်းသပ်")
+
     def test_delivery_staff_can_read_but_cannot_write(self):
         self._auth("delivery_user")
         listed = self.client.get("/api/v1/shops/")
