@@ -57,10 +57,7 @@ function apiBaseUrl(): string {
   const base = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
 
   if (!base) {
-    throw new ApiError(
-      "NEXT_PUBLIC_API_URL is not configured.",
-      0,
-    );
+    throw new ApiError("NEXT_PUBLIC_API_URL is not configured.", 0);
   }
 
   return base;
