@@ -144,7 +144,7 @@ class OrderListCreateView(APIView):
         summary="Update order",
         description=(
             "Admin, Manager, and Staff can update delivery jobs. Charge and channel edits "
-            "are allowed only before shipping. Status changes must follow the workflow."
+            "are allowed only before shipping. Status may be set to any valid value."
         ),
         request=OrderUpdateSerializer,
         responses={200: OrderSuccessSerializer, **ERROR_RESPONSES},
@@ -175,7 +175,7 @@ class OrderDetailView(APIView):
         tags=["Orders"],
         operation_id="orders_change_status",
         summary="Change order status",
-        description="Move an order through pending, confirmed, processing, shipping, and completed.",
+        description="Set order status to any valid value (pending, confirmed, processing, shipping, completed, cancelled).",
         request=OrderStatusSerializer,
         responses={200: OrderSuccessSerializer, **ERROR_RESPONSES},
     ),
@@ -197,7 +197,7 @@ class OrderStatusView(APIView):
         tags=["Orders"],
         operation_id="orders_cancel",
         summary="Cancel order",
-        description="Cancel from pending, confirmed, or processing. Shipping and completed orders cannot be cancelled.",
+        description="Set order status to cancelled from any current status.",
         request=None,
         responses={200: OrderSuccessSerializer, **ERROR_RESPONSES},
     ),

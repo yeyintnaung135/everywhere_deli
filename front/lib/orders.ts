@@ -43,6 +43,7 @@ export type CreateOrderInput = {
 
 const statusFilterMap: Record<OrderStatusLabel, ApiOrderStatus> = {
   Pending: "pending",
+  Confirmed: "confirmed",
   Processing: "processing",
   Shipping: "shipping",
   Completed: "completed",
@@ -57,20 +58,14 @@ export function uiStatusToApi(status: string): ApiOrderStatus | null {
   return statusFilterMap[status as OrderStatusLabel] ?? null;
 }
 
-const ALLOWED_TRANSITIONS: Record<ApiOrderStatus, readonly ApiOrderStatus[]> = {
-  pending: ["confirmed", "cancelled"],
-  confirmed: ["processing", "cancelled"],
-  processing: ["shipping", "cancelled"],
-  shipping: ["completed"],
-  completed: [],
-  cancelled: [],
-};
-
-export function nextOrderStatuses(
-  status: ApiOrderStatus,
-): ApiOrderStatus[] {
-  return [...(ALLOWED_TRANSITIONS[status] ?? [])];
-}
+export const ALL_ORDER_STATUSES: ApiOrderStatus[] = [
+  "pending",
+  "confirmed",
+  "processing",
+  "shipping",
+  "completed",
+  "cancelled",
+];
 
 export async function updateOrderStatus(
   orderId: number,

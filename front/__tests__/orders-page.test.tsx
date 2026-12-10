@@ -597,23 +597,34 @@ describe("OrdersPage", () => {
     expect(screen.queryByText("ORD-1024")).not.toBeInTheDocument();
   });
 
-  it("updates pending job status to confirmed", async () => {
+  it("updates job status from dropdown to any value including cancelled reopen", async () => {
     const user = userEvent.setup();
 
     renderWithLanguage(<OrdersPage />);
-    await screen.findByText("ORD-1027");
+    await screen.findByText("ORD-1024");
 
-    await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
+    await user.click(screen.getByRole("button", { name: "View ORD-1024" }));
     expect(
       await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
     ).toBeInTheDocument();
 
+    const statusSelect = screen.getByLabelText("အခြေအနေပြောင်းရန်");
+    await user.selectOptions(statusSelect, "cancelled");
     await user.click(
-      screen.getByRole("button", { name: "ပြောင်းရန် အတည်ပြုပြီး" }),
+      screen.getByRole("button", { name: "အခြေအနေသိမ်းရန်" }),
     );
 
     await waitFor(() => {
-      expect(updateOrderStatus).toHaveBeenCalledWith(4, "confirmed");
+      expect(updateOrderStatus).toHaveBeenCalledWith(1, "cancelled");
+    });
+
+    await user.selectOptions(statusSelect, "pending");
+    await user.click(
+      screen.getByRole("button", { name: "အခြေအနေသိမ်းရန်" }),
+    );
+
+    await waitFor(() => {
+      expect(updateOrderStatus).toHaveBeenCalledWith(1, "pending");
     });
   });
 
@@ -632,21 +643,7 @@ describe("OrdersPage", () => {
 
     expect(screen.queryByText("အခြေအနေပြောင်းရန်")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "ပြောင်းရန် အတည်ပြုပြီး" }),
+      screen.queryByLabelText("အခြေအနေပြောင်းရန်"),
     ).not.toBeInTheDocument();
-  });
-
-  it("hides status update actions for completed jobs", async () => {
-    const user = userEvent.setup();
-
-    renderWithLanguage(<OrdersPage />);
-    await screen.findByText("ORD-1024");
-
-    await user.click(screen.getByRole("button", { name: "View ORD-1024" }));
-    expect(
-      await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
-    ).toBeInTheDocument();
-
-    expect(screen.queryByText("အခြေအနေပြောင်းရန်")).not.toBeInTheDocument();
   });
 });

@@ -64,6 +64,16 @@ describe("mapOrder courier fields", () => {
     expect(row.royalAmount).toBe(0);
   });
 
+  it("maps confirmed status distinctly from processing", () => {
+    const confirmed = mapOrder({ ...sampleOrder, status: "confirmed" });
+    const processing = mapOrder({ ...sampleOrder, status: "processing" });
+
+    expect(confirmed.status).toBe("Confirmed");
+    expect(confirmed.apiStatus).toBe("confirmed");
+    expect(processing.status).toBe("Processing");
+    expect(processing.apiStatus).toBe("processing");
+  });
+
   it("falls back when shop or phone2 is missing", () => {
     const row = mapOrder({
       ...sampleOrder,

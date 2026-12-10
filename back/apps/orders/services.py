@@ -23,22 +23,7 @@ from apps.shops.models import Shop
 TWOPLACES = Decimal("0.01")
 ZERO = Decimal("0.00")
 
-ALLOWED_TRANSITIONS = {
-    OrderStatus.PENDING: {OrderStatus.CONFIRMED, OrderStatus.CANCELLED},
-    OrderStatus.CONFIRMED: {OrderStatus.PROCESSING, OrderStatus.CANCELLED},
-    OrderStatus.PROCESSING: {OrderStatus.SHIPPING, OrderStatus.CANCELLED},
-    OrderStatus.SHIPPING: {OrderStatus.COMPLETED},
-    OrderStatus.COMPLETED: set(),
-    OrderStatus.CANCELLED: set(),
-}
-
 EDITABLE_STATUSES = {
-    OrderStatus.PENDING,
-    OrderStatus.CONFIRMED,
-    OrderStatus.PROCESSING,
-}
-
-CANCELABLE_STATUSES = {
     OrderStatus.PENDING,
     OrderStatus.CONFIRMED,
     OrderStatus.PROCESSING,
@@ -258,11 +243,9 @@ def _assert_editable(order):
 def apply_status_transition(order, new_status):
     if new_status == order.status:
         return order
-    allowed = ALLOWED_TRANSITIONS.get(order.status, set())
-    if new_status not in allowed:
-        raise ConflictError(
-            f"Cannot change order status from {order.status} to {new_status}."
-        )
+    valid_statuses = {choice.value for choice in OrderStatus}
+    if new_status not in valid_statuses:
+        raise ValidationError({"status": [f"Invalid status: {new_status}."]})
     order.status = new_status
     order.save(update_fields=["status", "updated_at"])
     return order
@@ -465,10 +448,6 @@ def update_order(order, **fields):
 @transaction.atomic
 def cancel_order(order):
     order = Order.objects.select_for_update().get(pk=order.pk)
-    if order.status not in CANCELABLE_STATUSES:
-        raise ConflictError(
-            "Orders can only be cancelled from pending, confirmed, or processing."
-        )
     return update_order(order, status=OrderStatus.CANCELLED)
 
 

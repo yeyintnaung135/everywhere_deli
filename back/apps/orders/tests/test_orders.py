@@ -290,7 +290,7 @@ class OrderAPITests(TestCase):
         self.assertEqual(len(paged.data["data"]), 1)
         self.assertEqual(paged.data["meta"]["page_size"], 1)
 
-    def test_status_workflow_and_cancel_rules(self):
+    def test_status_can_change_to_any_value(self):
         self._auth("staff_user")
         created = self._create_courier_job()
         order_id = created.data["data"]["id"]
@@ -300,32 +300,20 @@ class OrderAPITests(TestCase):
             {"status": "shipping"},
             format="json",
         )
-        self.assertEqual(skipped.status_code, 409)
-
-        confirmed = self.client.post(
-            f"/api/v1/orders/{order_id}/status/",
-            {"status": "confirmed"},
-            format="json",
-        )
-        self.assertEqual(confirmed.status_code, 200)
-        self.assertEqual(confirmed.data["data"]["status"], "confirmed")
-
-        processing = self.client.post(
-            f"/api/v1/orders/{order_id}/status/",
-            {"status": "processing"},
-            format="json",
-        )
-        self.assertEqual(processing.status_code, 200)
-
-        shipping = self.client.post(
-            f"/api/v1/orders/{order_id}/status/",
-            {"status": "shipping"},
-            format="json",
-        )
-        self.assertEqual(shipping.status_code, 200)
+        self.assertEqual(skipped.status_code, 200)
+        self.assertEqual(skipped.data["data"]["status"], "shipping")
 
         cancelled = self.client.post(f"/api/v1/orders/{order_id}/cancel/")
-        self.assertEqual(cancelled.status_code, 409)
+        self.assertEqual(cancelled.status_code, 200)
+        self.assertEqual(cancelled.data["data"]["status"], "cancelled")
+
+        reopened = self.client.post(
+            f"/api/v1/orders/{order_id}/status/",
+            {"status": "pending"},
+            format="json",
+        )
+        self.assertEqual(reopened.status_code, 200)
+        self.assertEqual(reopened.data["data"]["status"], "pending")
 
         completed = self.client.post(
             f"/api/v1/orders/{order_id}/status/",
@@ -335,7 +323,7 @@ class OrderAPITests(TestCase):
         self.assertEqual(completed.status_code, 200)
         self.assertEqual(completed.data["data"]["status"], "completed")
 
-    def test_cancel_allowed_before_shipping(self):
+    def test_cancel_allowed_from_any_status(self):
         self._auth("staff_user")
         created = self._create_courier_job()
         order_id = created.data["data"]["id"]

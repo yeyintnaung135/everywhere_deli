@@ -174,6 +174,7 @@ export type OrderPayment = "Paid" | "Unpaid" | "Partial";
 
 export type OrderStatusLabel =
   | "Pending"
+  | "Confirmed"
   | "Processing"
   | "Shipping"
   | "Completed"
@@ -247,12 +248,7 @@ export function mapCustomer(customer: ApiCustomer): CustomerRow {
 }
 
 export function mapOrderStatus(status: ApiOrderStatus): OrderStatusLabel {
-  if (status === "confirmed") {
-    return "Processing";
-  }
-
-  const label = titleCase(status) as OrderStatusLabel;
-  return label;
+  return titleCase(status) as OrderStatusLabel;
 }
 
 export function mapPaymentStatus(status: ApiPaymentStatus): OrderPayment {

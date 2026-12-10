@@ -107,6 +107,7 @@ export default function DashboardPage() {
 
   const statusStyles: Record<OrderStatusLabel, string> = {
     Completed: "bg-green-50 text-green-700",
+    Confirmed: "bg-sky-50 text-sky-700",
     Processing: "bg-blue-50 text-blue-700",
     Shipping: "bg-orange-50 text-orange-700",
     Pending: "bg-yellow-50 text-yellow-700",
@@ -115,6 +116,7 @@ export default function DashboardPage() {
 
   const statusLabels: Record<OrderStatusLabel, string> = {
     Pending: t.orderStatus.pending,
+    Confirmed: t.orderStatus.confirmed,
     Processing: t.orderStatus.processing,
     Shipping: t.orderStatus.shipping,
     Completed: t.orderStatus.completed,

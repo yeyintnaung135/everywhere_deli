@@ -13,11 +13,11 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ApiError } from "@/lib/api";
 import {
+  ALL_ORDER_STATUSES,
   countOrders,
   createOrder,
   getOrderDetail,
   listOrders,
-  nextOrderStatuses,
   uiStatusToApi,
   updateOrder,
   updateOrderStatus,
@@ -159,7 +159,7 @@ const translations = {
     saveSettlement: "Save Settlement",
     savingSettlement: "Saving…",
     updateStatus: "Update status",
-    markAs: "Mark as",
+    saveStatus: "Save status",
     updatingStatus: "Updating…",
   },
   my: {
@@ -263,13 +263,14 @@ const translations = {
     saveSettlement: "အခြေချမှုသိမ်းရန်",
     savingSettlement: "သိမ်းနေသည်…",
     updateStatus: "အခြေအနေပြောင်းရန်",
-    markAs: "ပြောင်းရန်",
+    saveStatus: "အခြေအနေသိမ်းရန်",
     updatingStatus: "ပြောင်းနေသည်…",
   },
 };
 
 const statusStyles: Record<string, string> = {
   Pending: "bg-amber-50 text-amber-800",
+  Confirmed: "bg-sky-50 text-sky-800",
   Processing: "bg-blue-50 text-blue-800",
   Shipping: "bg-orange-50 text-orange-800",
   Completed: "bg-green-50 text-green-800",
@@ -346,6 +347,7 @@ export default function OrdersPage() {
   const [savingSettlement, setSavingSettlement] = useState(false);
   const [statusError, setStatusError] = useState("");
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [editStatus, setEditStatus] = useState<ApiOrderStatus>("pending");
   const [showCreate, setShowCreate] = useState(false);
   const [shopOptions, setShopOptions] = useState<ApiShop[]>([]);
   const [createShopId, setCreateShopId] = useState("");
@@ -485,6 +487,7 @@ export default function OrdersPage() {
   const statusLabel = (value: string) => {
     const labels: Record<string, string> = {
       Pending: t.pendingLabel,
+      Confirmed: t.confirmedLabel,
       Processing: t.processing,
       Shipping: t.shipping,
       Completed: t.completed,
@@ -585,6 +588,7 @@ export default function OrdersPage() {
     resetPayForm(order.remainingBalance);
     setSettleError("");
     setStatusError("");
+    setEditStatus(order.apiStatus);
 
     try {
       const [detail, paymentsResult] = await Promise.all([
@@ -593,6 +597,7 @@ export default function OrdersPage() {
       ]);
       const row = mapOrder(detail);
       setSelectedOrder(row);
+      setEditStatus(row.apiStatus);
       setOrderPayments(paymentsResult.payments);
       initSettlementFromOrder(detail);
       resetPayForm(row.remainingBalance);
@@ -615,13 +620,14 @@ export default function OrdersPage() {
     setStatusError("");
   }
 
-  async function handleStatusUpdate(nextStatus: ApiOrderStatus) {
+  async function handleStatusUpdate(event: FormEvent) {
+    event.preventDefault();
+
     if (!selectedOrder || updatingStatus) {
       return;
     }
 
-    const allowed = nextOrderStatuses(selectedOrder.apiStatus);
-    if (!allowed.includes(nextStatus)) {
+    if (editStatus === selectedOrder.apiStatus) {
       return;
     }
 
@@ -629,8 +635,9 @@ export default function OrdersPage() {
     setStatusError("");
 
     try {
-      await updateOrderStatus(selectedOrder.dbId, nextStatus);
-      await refreshSelectedOrder(selectedOrder.dbId);
+      await updateOrderStatus(selectedOrder.dbId, editStatus);
+      const row = await refreshSelectedOrder(selectedOrder.dbId);
+      setEditStatus(row.apiStatus);
       setReloadToken((token) => token + 1);
     } catch (err) {
       setStatusError(getErrorMessage(err));
@@ -646,6 +653,7 @@ export default function OrdersPage() {
     ]);
     const row = mapOrder(detail);
     setSelectedOrder(row);
+    setEditStatus(row.apiStatus);
     setOrderPayments(paymentsResult.payments);
     initSettlementFromOrder(detail);
     setOrders((prev) =>
@@ -906,6 +914,7 @@ export default function OrdersPage() {
                   >
                     <option value="All">{t.allStatus}</option>
                     <option value="Pending">{t.pendingLabel}</option>
+                    <option value="Confirmed">{t.confirmedLabel}</option>
                     <option value="Processing">{t.processing}</option>
                     <option value="Shipping">{t.shipping}</option>
                     <option value="Completed">{t.completed}</option>
@@ -1155,41 +1164,47 @@ export default function OrdersPage() {
               {detailLoading ? (
                 <p className="mt-2 text-xs text-neutral-500">{t.loading}</p>
               ) : null}
-              {canWrite &&
-                nextOrderStatuses(selectedOrder.apiStatus).length > 0 && (
-                  <div className="mt-4 border-t border-neutral-100 pt-4">
-                    <p className="mb-2 text-sm font-semibold text-neutral-950">
-                      {t.updateStatus}
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {nextOrderStatuses(selectedOrder.apiStatus).map(
-                        (nextStatus) => {
-                          const isCancel = nextStatus === "cancelled";
-                          return (
-                            <button
-                              key={nextStatus}
-                              type="button"
-                              disabled={updatingStatus || detailLoading}
-                              onClick={() => handleStatusUpdate(nextStatus)}
-                              className={
-                                isCancel
-                                  ? "rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-40"
-                                  : "rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-600 disabled:opacity-40"
-                              }
-                            >
-                              {updatingStatus
-                                ? t.updatingStatus
-                                : `${t.markAs} ${apiStatusLabel(nextStatus)}`}
-                            </button>
-                          );
-                        },
-                      )}
-                    </div>
-                    {statusError ? (
-                      <p className="mt-2 text-xs text-red-600">{statusError}</p>
-                    ) : null}
+              {canWrite ? (
+                <form
+                  onSubmit={handleStatusUpdate}
+                  className="mt-4 border-t border-neutral-100 pt-4"
+                >
+                  <label className="mb-2 block text-sm font-semibold text-neutral-950">
+                    {t.updateStatus}
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={editStatus}
+                      disabled={updatingStatus || detailLoading}
+                      onChange={(e) =>
+                        setEditStatus(e.target.value as ApiOrderStatus)
+                      }
+                      aria-label={t.updateStatus}
+                      className="min-w-[10rem] rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 outline-none focus:border-orange-400 disabled:opacity-40"
+                    >
+                      {ALL_ORDER_STATUSES.map((statusValue) => (
+                        <option key={statusValue} value={statusValue}>
+                          {apiStatusLabel(statusValue)}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="submit"
+                      disabled={
+                        updatingStatus ||
+                        detailLoading ||
+                        editStatus === selectedOrder.apiStatus
+                      }
+                      className="rounded-lg bg-orange-500 px-3 py-2 text-xs font-semibold text-white hover:bg-orange-600 disabled:opacity-40"
+                    >
+                      {updatingStatus ? t.updatingStatus : t.saveStatus}
+                    </button>
                   </div>
-                )}
+                  {statusError ? (
+                    <p className="mt-2 text-xs text-red-600">{statusError}</p>
+                  ) : null}
+                </form>
+              ) : null}
             </div>
 
             <div className="space-y-4 text-sm">

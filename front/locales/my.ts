@@ -80,6 +80,7 @@ const my = {
 
   orderStatus: {
     pending: "စောင့်ဆိုင်းဆဲ",
+    confirmed: "အတည်ပြုပြီး",
     processing: "လုပ်ဆောင်နေဆဲ",
     shipping: "ပို့ဆောင်နေဆဲ",
     completed: "ပြီးဆုံး",

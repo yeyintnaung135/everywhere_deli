@@ -376,7 +376,7 @@ class OrderUpdateSerializer(serializers.Serializer):
     status = serializers.ChoiceField(
         choices=OrderStatus.choices,
         required=False,
-        help_text="Next workflow status. Invalid transitions return 409.",
+        help_text="Target order status. Any valid status is allowed.",
     )
     other_receivable = serializers.DecimalField(
         max_digits=14, decimal_places=2, required=False

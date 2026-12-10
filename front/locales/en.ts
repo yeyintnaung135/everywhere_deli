@@ -80,6 +80,7 @@ const en = {
 
   orderStatus: {
     pending: "Pending",
+    confirmed: "Confirmed",
     processing: "Processing",
     shipping: "Shipping",
     completed: "Completed",
