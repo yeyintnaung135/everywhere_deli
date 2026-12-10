@@ -6,7 +6,7 @@ import Sidebar from "@/components/Sidebar";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ApiError } from "@/lib/api";
-import { countShops, createShop, listShops } from "@/lib/shops";
+import { countShops, createShop, deleteShop, listShops } from "@/lib/shops";
 import type { ApiShop } from "@/lib/types";
 import {
   Search,
@@ -24,6 +24,7 @@ import {
   MapPin,
   CalendarDays,
   StickyNote,
+  Trash2,
 } from "lucide-react";
 
 const translations = {
@@ -66,6 +67,9 @@ const translations = {
     noPhone: "No phone",
     noAddress: "No address",
     noNote: "No note",
+    delete: "Delete",
+    deleting: "Deleting…",
+    deleteConfirm: "Deactivate this shop? It will be hidden from active lists.",
   },
   my: {
     title: "ဆိုင်များ",
@@ -106,6 +110,10 @@ const translations = {
     noPhone: "ဖုန်းမရှိပါ",
     noAddress: "လိပ်စာမရှိပါ",
     noNote: "မှတ်ချက်မရှိပါ",
+    delete: "ဖျက်ရန်",
+    deleting: "ဖျက်နေသည်…",
+    deleteConfirm:
+      "ဤဆိုင်ကို ပိတ်မလား။ အသုံးပြုနေသောစာရင်းမှ ပျောက်သွားမည်။",
   },
 };
 
@@ -187,6 +195,8 @@ export default function ShopsPage() {
   const [createNote, setCreateNote] = useState("");
   const [createError, setCreateError] = useState("");
   const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [detailError, setDetailError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
@@ -350,6 +360,34 @@ export default function ShopsPage() {
       setCreateError(getErrorMessage(err));
     } finally {
       setCreating(false);
+    }
+  }
+
+  function openShopDetail(shop: ApiShop) {
+    setDetailError("");
+    setSelectedShop(shop);
+  }
+
+  async function handleDeleteShop() {
+    if (!selectedShop || deleting || !selectedShop.is_active) {
+      return;
+    }
+
+    if (!window.confirm(t.deleteConfirm)) {
+      return;
+    }
+
+    setDeleting(true);
+    setDetailError("");
+
+    try {
+      await deleteShop(selectedShop.id);
+      setSelectedShop(null);
+      setReloadToken((token) => token + 1);
+    } catch (err) {
+      setDetailError(getErrorMessage(err));
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -543,7 +581,7 @@ export default function ShopsPage() {
                         <td className="px-5 py-5 text-center">
                           <button
                             type="button"
-                            onClick={() => setSelectedShop(shop)}
+                            onClick={() => openShopDetail(shop)}
                             aria-label={`View ${shop.name}`}
                             className="rounded-lg p-2 text-neutral-600 transition hover:bg-orange-100 hover:text-orange-700"
                           >
@@ -647,7 +685,11 @@ export default function ShopsPage() {
       {selectedShop && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
-          onClick={() => setSelectedShop(null)}
+          onClick={() => {
+            if (!deleting) {
+              setSelectedShop(null);
+            }
+          }}
         >
           <div
             className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
@@ -659,7 +701,8 @@ export default function ShopsPage() {
               <button
                 type="button"
                 onClick={() => setSelectedShop(null)}
-                className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100"
+                disabled={deleting}
+                className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100 disabled:opacity-40"
                 aria-label="Close"
               >
                 <X size={20} />
@@ -722,13 +765,31 @@ export default function ShopsPage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setSelectedShop(null)}
-              className="mt-6 w-full rounded-xl bg-neutral-900 px-4 py-3 text-sm font-semibold text-white hover:bg-neutral-800"
-            >
-              {t.close}
-            </button>
+            {detailError ? (
+              <p className="mt-4 text-sm font-medium text-red-600">{detailError}</p>
+            ) : null}
+
+            <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+              {canWrite && selectedShop.is_active ? (
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteShop()}
+                  disabled={deleting}
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                >
+                  <Trash2 size={16} />
+                  {deleting ? t.deleting : t.delete}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setSelectedShop(null)}
+                disabled={deleting}
+                className="flex-1 rounded-xl bg-neutral-900 px-4 py-3 text-sm font-semibold text-white hover:bg-neutral-800 disabled:opacity-50"
+              >
+                {t.close}
+              </button>
+            </div>
           </div>
         </div>
       )}

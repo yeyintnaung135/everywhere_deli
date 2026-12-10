@@ -98,8 +98,8 @@ class ShopListCreateView(APIView):
         operation_id="shops_destroy",
         summary="Delete shop",
         description=(
-            "Deletes a shop. Returns 409 when delivery jobs still reference the shop. "
-            "Prefer is_active=false."
+            "Soft-deletes a shop by setting is_active=false. "
+            "The row is kept so existing delivery jobs stay linked."
         ),
         responses={200: ShopSuccessSerializer, **ERROR_RESPONSES},
     ),
@@ -125,6 +125,5 @@ class ShopDetailView(APIView):
 
     def delete(self, request, shop_id):
         shop = _shop_or_404(shop_id)
-        payload = ShopSerializer(shop).data
-        delete_shop(shop)
-        return success_response(payload)
+        shop = delete_shop(shop)
+        return success_response(ShopSerializer(shop).data)

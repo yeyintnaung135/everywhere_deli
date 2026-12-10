@@ -24,4 +24,9 @@ def update_shop(shop, **fields):
 
 @transaction.atomic
 def delete_shop(shop):
-    shop.delete()
+    """Soft-delete: deactivate the shop instead of removing the row."""
+    if not shop.is_active:
+        return shop
+    shop.is_active = False
+    shop.save(update_fields=["is_active", "updated_at"])
+    return shop

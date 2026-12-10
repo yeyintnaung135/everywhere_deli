@@ -139,13 +139,17 @@ class ShopAPITests(TestCase):
         self.assertEqual(response.data["data"]["note"], "Partner OS")
         self.assertFalse(response.data["data"]["is_active"])
 
-    def test_delete_unused_shop(self):
+    def test_delete_soft_deactivates_shop(self):
         self._auth("staff_user")
         response = self.client.delete(f"/api/v1/shops/{self.shop.id}/")
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(Shop.objects.filter(pk=self.shop.id).exists())
+        self.assertTrue(response.data["success"])
+        self.assertFalse(response.data["data"]["is_active"])
+        self.shop.refresh_from_db()
+        self.assertTrue(Shop.objects.filter(pk=self.shop.id).exists())
+        self.assertFalse(self.shop.is_active)
 
-    def test_delete_shop_with_orders_returns_409(self):
+    def test_delete_shop_with_orders_soft_deletes(self):
         customer = Customer.objects.create(name="Receiver", phone="09777777777")
         Order.objects.create(
             order_number="ED-SHOP-0001",
@@ -158,9 +162,12 @@ class ShopAPITests(TestCase):
         )
         self._auth("staff_user")
         response = self.client.delete(f"/api/v1/shops/{self.shop.id}/")
-        self.assertEqual(response.status_code, 409)
-        self.assertFalse(response.data["success"])
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["success"])
+        self.assertFalse(response.data["data"]["is_active"])
+        self.shop.refresh_from_db()
         self.assertTrue(Shop.objects.filter(pk=self.shop.id).exists())
+        self.assertFalse(self.shop.is_active)
 
     def test_missing_shop_returns_404_envelope(self):
         self._auth("staff_user")

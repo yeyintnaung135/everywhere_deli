@@ -71,6 +71,7 @@ const apiShops: ApiShop[] = [
 
 const listShops = vi.fn();
 const createShop = vi.fn();
+const deleteShop = vi.fn();
 const countShops = vi.fn();
 
 vi.mock("@/components/auth/AuthProvider", () => ({
@@ -97,6 +98,7 @@ vi.mock("@/components/auth/AuthProvider", () => ({
 vi.mock("@/lib/shops", () => ({
   listShops: (...args: unknown[]) => listShops(...args),
   createShop: (...args: unknown[]) => createShop(...args),
+  deleteShop: (...args: unknown[]) => deleteShop(...args),
   countShops: (...args: unknown[]) => countShops(...args),
 }));
 
@@ -143,7 +145,9 @@ describe("ShopsPage", () => {
   beforeEach(() => {
     listShops.mockReset();
     createShop.mockReset();
+    deleteShop.mockReset();
     countShops.mockReset();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
 
     listShops.mockImplementation(async (params = {}) => filterShops(params));
 
@@ -166,6 +170,11 @@ describe("ShopsPage", () => {
       created_at: "2026-12-08T00:00:00Z",
       updated_at: "2026-12-08T00:00:00Z",
     }));
+
+    deleteShop.mockImplementation(async (id: number) => {
+      const shop = apiShops.find((row) => row.id === id) ?? apiShops[0];
+      return { ...shop, is_active: false };
+    });
   });
 
   it("renders the default Myanmar shops heading and first page", async () => {
@@ -251,6 +260,25 @@ describe("ShopsPage", () => {
         address: "",
         note: "",
       });
+    });
+  });
+
+  it("soft-deletes a shop from the details modal", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<ShopsPage />);
+    await screen.findByText("Ezee Hub");
+
+    await user.click(screen.getByRole("button", { name: "View Ezee Hub" }));
+    await user.click(screen.getByRole("button", { name: "ဖျက်ရန်" }));
+
+    await waitFor(() => {
+      expect(deleteShop).toHaveBeenCalledWith(1);
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("heading", { name: "ဆိုင်အချက်အလက်" }),
+      ).not.toBeInTheDocument();
     });
   });
 });

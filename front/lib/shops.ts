@@ -89,6 +89,14 @@ export async function createShop(input: CreateShopInput): Promise<ApiShop> {
   return data;
 }
 
+export async function deleteShop(shopId: number): Promise<ApiShop> {
+  const { data } = await api<ApiShop>(`/shops/${shopId}/`, {
+    method: "DELETE",
+  });
+
+  return data;
+}
+
 export async function countShops(
   params: Omit<ListShopsParams, "page" | "pageSize"> = {},
 ): Promise<number> {
