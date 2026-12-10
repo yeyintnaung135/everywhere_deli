@@ -132,7 +132,6 @@ const createOrder = vi.fn();
 const countOrders = vi.fn();
 const getOrderDetail = vi.fn();
 const updateOrder = vi.fn();
-const listCustomers = vi.fn();
 const listShops = vi.fn();
 const listOrderPayments = vi.fn();
 const createOrderPayment = vi.fn();
@@ -176,10 +175,6 @@ vi.mock("@/lib/orders", async () => {
 vi.mock("@/lib/payments", () => ({
   listOrderPayments: (...args: unknown[]) => listOrderPayments(...args),
   createOrderPayment: (...args: unknown[]) => createOrderPayment(...args),
-}));
-
-vi.mock("@/lib/customers", () => ({
-  listCustomers: (...args: unknown[]) => listCustomers(...args),
 }));
 
 vi.mock("@/lib/shops", () => ({
@@ -239,7 +234,6 @@ describe("OrdersPage", () => {
     countOrders.mockReset();
     getOrderDetail.mockReset();
     updateOrder.mockReset();
-    listCustomers.mockReset();
     listShops.mockReset();
     listOrderPayments.mockReset();
     createOrderPayment.mockReset();
@@ -256,23 +250,6 @@ describe("OrdersPage", () => {
     listOrderPayments.mockResolvedValue({
       payments: [],
       meta: { count: 0, page: 1, page_size: 50 },
-    });
-
-    listCustomers.mockResolvedValue({
-      customers: [
-        {
-          id: "1",
-          name: "Aung Aung",
-          phone: "09 123456789",
-          email: "—",
-          address: "Sanchaung",
-          totalOrders: null,
-          totalSpent: null,
-          status: "Active",
-          joinedDate: "Dec 01, 2026",
-        },
-      ],
-      meta: { count: 1, page: 1, page_size: 100 },
     });
 
     listShops.mockResolvedValue({
@@ -297,9 +274,9 @@ describe("OrdersPage", () => {
           id: 2000,
           order_number: "ORD-2000",
           customer: {
-            id: input.customer,
-            name: "Aung Aung",
-            phone: "09 123456789",
+            id: input.customer ?? 99,
+            name: input.receiver_name ?? "Aung Aung",
+            phone: input.receiver_phone ?? "09 123456789",
             is_active: true,
           },
           shop: {
@@ -541,9 +518,13 @@ describe("OrdersPage", () => {
       within(dialog).getAllByRole("combobox")[0],
       "1",
     );
-    await user.selectOptions(
-      within(dialog).getAllByRole("combobox")[1],
-      "1",
+    await user.type(
+      within(dialog).getByPlaceholderText("လက်ခံသူအမည် ရိုက်ထည့်ရန်"),
+      "မောင်မောင်",
+    );
+    await user.type(
+      within(dialog).getByPlaceholderText("09xxxxxxxxx"),
+      "09998887766",
     );
 
     const amountInputs = within(dialog).getAllByPlaceholderText("0");
@@ -558,11 +539,17 @@ describe("OrdersPage", () => {
       expect(createOrder).toHaveBeenCalledWith(
         expect.objectContaining({
           shop: 1,
-          customer: 1,
+          receiver_name: "မောင်မောင်",
+          receiver_phone: "09998887766",
           original_amount: "40800",
           delivery_fee: "4500",
           payment_type: "cash_paid",
           fulfillment_channel: "delivery",
+        }),
+      );
+      expect(createOrder).toHaveBeenCalledWith(
+        expect.not.objectContaining({
+          customer: expect.anything(),
         }),
       );
     });
