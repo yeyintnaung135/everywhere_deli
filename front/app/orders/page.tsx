@@ -174,6 +174,9 @@ const translations = {
     removePhoto: "Remove photo",
     noParcelPhoto: "No parcel photo attached.",
     uploadingPhoto: "Uploading…",
+    editJob: "Job details",
+    saveJob: "Save job",
+    savingJob: "Saving…",
   },
   my: {
     title: "အော်ဒါများ",
@@ -287,6 +290,9 @@ const translations = {
     removePhoto: "ပုံဖယ်ရန်",
     noParcelPhoto: "ပါဆယ်ပုံ မတွဲရသေးပါ။",
     uploadingPhoto: "တင်နေသည်…",
+    editJob: "အလုပ်အချက်အလက်",
+    saveJob: "အလုပ်သိမ်းရန်",
+    savingJob: "သိမ်းနေသည်…",
   },
 };
 
@@ -337,7 +343,8 @@ function todayInputValue() {
 
 export default function OrdersPage() {
   const { language } = useLanguage();
-  const { canWrite } = useAuth();
+  const { canWrite, user } = useAuth();
+  const canEditOrder = user?.role === "admin";
   const t = translations[language];
 
   const [orders, setOrders] = useState<OrderRow[]>([]);
@@ -392,6 +399,21 @@ export default function OrdersPage() {
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [photoError, setPhotoError] = useState("");
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [editShopId, setEditShopId] = useState("");
+  const [editReceiverName, setEditReceiverName] = useState("");
+  const [editReceiverPhone, setEditReceiverPhone] = useState("");
+  const [editReceiverPhone2, setEditReceiverPhone2] = useState("");
+  const [editReceiverAddress, setEditReceiverAddress] = useState("");
+  const [editPickupDate, setEditPickupDate] = useState("");
+  const [editOriginalAmount, setEditOriginalAmount] = useState("");
+  const [editDeliveryFee, setEditDeliveryFee] = useState("");
+  const [editPaymentType, setEditPaymentType] =
+    useState<ApiOrderPaymentType>("cash_paid");
+  const [editChannel, setEditChannel] =
+    useState<ApiFulfillmentChannel>("delivery");
+  const [editNote, setEditNote] = useState("");
+  const [editJobError, setEditJobError] = useState("");
+  const [savingJob, setSavingJob] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
@@ -607,6 +629,45 @@ export default function OrdersPage() {
     setSettleError("");
   }
 
+  function initJobEditFromDetail(detail: {
+    shop: { id: number } | null;
+    customer: {
+      name: string;
+      phone: string;
+      phone2?: string;
+      address?: string;
+    };
+    pickup_date: string | null;
+    original_amount: string;
+    delivery_fee: string;
+    payment_type?: ApiOrderPaymentType;
+    fulfillment_channel?: ApiFulfillmentChannel;
+    note: string;
+    status: ApiOrderStatus;
+  }) {
+    setEditShopId(detail.shop ? String(detail.shop.id) : "");
+    setEditReceiverName(detail.customer.name ?? "");
+    setEditReceiverPhone(detail.customer.phone ?? "");
+    setEditReceiverPhone2(detail.customer.phone2?.trim() || "");
+    setEditReceiverAddress(detail.customer.address?.trim() || "");
+    setEditPickupDate(detail.pickup_date ?? "");
+    setEditOriginalAmount(
+      detail.original_amount && Number(detail.original_amount) !== 0
+        ? String(Number(detail.original_amount))
+        : "",
+    );
+    setEditDeliveryFee(
+      detail.delivery_fee && Number(detail.delivery_fee) !== 0
+        ? String(Number(detail.delivery_fee))
+        : "",
+    );
+    setEditPaymentType(detail.payment_type ?? "cash_paid");
+    setEditChannel(detail.fulfillment_channel ?? "delivery");
+    setEditNote(detail.note?.trim() || "");
+    setEditStatus(detail.status);
+    setEditJobError("");
+  }
+
   async function openOrderDetail(order: OrderRow) {
     setSelectedOrder(order);
     setDetailLoading(true);
@@ -618,20 +679,79 @@ export default function OrdersPage() {
     setEditStatus(order.apiStatus);
 
     try {
-      const [detail, paymentsResult] = await Promise.all([
+      const [detail, paymentsResult, shopsResult] = await Promise.all([
         getOrderDetail(order.dbId),
         listOrderPayments(order.dbId, { page: 1, pageSize: 50 }),
+        canEditOrder
+          ? listShops({ page: 1, pageSize: 100, isActive: true })
+          : Promise.resolve(null),
       ]);
       const row = mapOrder(detail);
       setSelectedOrder(row);
-      setEditStatus(row.apiStatus);
+      initJobEditFromDetail(detail);
       setOrderPayments(paymentsResult.payments);
       initSettlementFromOrder(detail);
       resetPayForm(row.remainingBalance);
+      if (shopsResult) {
+        setShopOptions(shopsResult.shops);
+      }
     } catch (err) {
       setPayError(getErrorMessage(err));
     } finally {
       setDetailLoading(false);
+    }
+  }
+
+  async function handleSaveJobDetails(event: FormEvent) {
+    event.preventDefault();
+
+    if (!selectedOrder || savingJob) {
+      return;
+    }
+
+    if (!editShopId) {
+      setEditJobError(t.shopRequired);
+      return;
+    }
+
+    if (!editReceiverName.trim()) {
+      setEditJobError(t.customerRequired);
+      return;
+    }
+
+    if (!editReceiverPhone.trim()) {
+      setEditJobError(t.phoneRequired);
+      return;
+    }
+
+    setSavingJob(true);
+    setEditJobError("");
+
+    try {
+      await updateOrder(selectedOrder.dbId, {
+        shop: Number(editShopId),
+        receiver_name: editReceiverName,
+        receiver_phone: editReceiverPhone,
+        receiver_phone2: editReceiverPhone2,
+        receiver_address: editReceiverAddress,
+        pickup_date: editPickupDate || null,
+        original_amount: editOriginalAmount || "0",
+        delivery_fee: editDeliveryFee || "0",
+        payment_type: editPaymentType,
+        fulfillment_channel: editChannel,
+        note: editNote,
+      });
+
+      if (editStatus !== selectedOrder.apiStatus) {
+        await updateOrderStatus(selectedOrder.dbId, editStatus);
+      }
+
+      await refreshSelectedOrder(selectedOrder.dbId);
+      setReloadToken((token) => token + 1);
+    } catch (err) {
+      setEditJobError(getErrorMessage(err));
+    } finally {
+      setSavingJob(false);
     }
   }
 
@@ -680,7 +800,13 @@ export default function OrdersPage() {
   }
 
   function closeOrderDetail() {
-    if (paying || savingSettlement || updatingStatus || uploadingPhoto) {
+    if (
+      paying ||
+      savingSettlement ||
+      updatingStatus ||
+      uploadingPhoto ||
+      savingJob
+    ) {
       return;
     }
 
@@ -690,6 +816,7 @@ export default function OrdersPage() {
     setSettleError("");
     setStatusError("");
     setPhotoError("");
+    setEditJobError("");
   }
 
   async function handleStatusUpdate(event: FormEvent) {
@@ -725,7 +852,7 @@ export default function OrdersPage() {
     ]);
     const row = mapOrder(detail);
     setSelectedOrder(row);
-    setEditStatus(row.apiStatus);
+    initJobEditFromDetail(detail);
     setOrderPayments(paymentsResult.payments);
     initSettlementFromOrder(detail);
     setOrders((prev) =>
@@ -1041,7 +1168,7 @@ export default function OrdersPage() {
             <div
               className={`w-full overflow-x-auto ${loading ? "opacity-60" : ""}`}
             >
-              <table className="w-full min-w-[1100px] text-left text-sm">
+              <table className="w-full min-w-[1400px] text-left text-sm">
                 <thead className="bg-neutral-50">
                   <tr className="border-b border-neutral-200">
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
@@ -1052,6 +1179,12 @@ export default function OrdersPage() {
                     </th>
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
                       {t.customer}
+                    </th>
+                    <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
+                      {t.phone}
+                    </th>
+                    <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
+                      {t.address}
                     </th>
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
                       {t.pickupDate}
@@ -1093,13 +1226,16 @@ export default function OrdersPage() {
                         {order.shop}
                       </td>
 
-                      <td className="px-5 py-5">
-                        <p className="font-semibold text-neutral-950">
-                          {order.customer}
-                        </p>
-                        <p className="mt-1 text-xs font-medium text-neutral-500">
-                          {order.phone}
-                        </p>
+                      <td className="px-5 py-5 font-semibold text-neutral-950">
+                        {order.customer}
+                      </td>
+
+                      <td className="whitespace-nowrap px-5 py-5 font-medium text-neutral-700">
+                        {order.phone}
+                      </td>
+
+                      <td className="max-w-[220px] px-5 py-5 font-medium text-neutral-700">
+                        <span className="line-clamp-2">{order.address}</span>
                       </td>
 
                       <td className="whitespace-nowrap px-5 py-5 font-medium text-neutral-700">
@@ -1150,7 +1286,7 @@ export default function OrdersPage() {
                   {!loading && orders.length === 0 && (
                     <tr>
                       <td
-                        colSpan={10}
+                        colSpan={12}
                         className="px-5 py-12 text-center text-neutral-600"
                       >
                         <ShoppingCart
@@ -1252,7 +1388,11 @@ export default function OrdersPage() {
                 type="button"
                 onClick={closeOrderDetail}
                 disabled={
-                  paying || savingSettlement || updatingStatus || uploadingPhoto
+                  paying ||
+                  savingSettlement ||
+                  updatingStatus ||
+                  uploadingPhoto ||
+                  savingJob
                 }
                 className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100 disabled:opacity-40"
                 aria-label="Close"
@@ -1278,23 +1418,26 @@ export default function OrdersPage() {
               {detailLoading ? (
                 <p className="mt-2 text-xs text-neutral-500">{t.loading}</p>
               ) : null}
-              {canWrite ? (
+            </div>
+
+            <div className="space-y-4 text-sm">
+              {canEditOrder ? (
                 <form
-                  onSubmit={handleStatusUpdate}
-                  className="mt-4 border-t border-neutral-100 pt-4"
+                  className="space-y-4 border-b border-neutral-100 pb-4"
+                  onSubmit={handleSaveJobDetails}
                 >
-                  <label className="mb-2 block text-sm font-semibold text-neutral-950">
-                    {t.updateStatus}
-                  </label>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-semibold text-neutral-950">{t.editJob}</p>
+
+                  <div>
+                    <label className="mb-1 block text-neutral-500">{t.status}</label>
                     <select
                       value={editStatus}
-                      disabled={updatingStatus || detailLoading}
+                      disabled={savingJob || detailLoading}
                       onChange={(e) =>
                         setEditStatus(e.target.value as ApiOrderStatus)
                       }
                       aria-label={t.updateStatus}
-                      className="min-w-[10rem] rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 outline-none focus:border-orange-400 disabled:opacity-40"
+                      className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
                     >
                       {ALL_ORDER_STATUSES.map((statusValue) => (
                         <option key={statusValue} value={statusValue}>
@@ -1302,64 +1445,285 @@ export default function OrdersPage() {
                         </option>
                       ))}
                     </select>
-                    <button
-                      type="submit"
-                      disabled={
-                        updatingStatus ||
-                        detailLoading ||
-                        editStatus === selectedOrder.apiStatus
-                      }
-                      className="rounded-lg bg-orange-500 px-3 py-2 text-xs font-semibold text-white hover:bg-orange-600 disabled:opacity-40"
-                    >
-                      {updatingStatus ? t.updatingStatus : t.saveStatus}
-                    </button>
                   </div>
-                  {statusError ? (
-                    <p className="mt-2 text-xs text-red-600">{statusError}</p>
+
+                  <div>
+                    <label className="mb-1 block text-neutral-500">{t.shop}</label>
+                    <select
+                      value={editShopId}
+                      disabled={savingJob || detailLoading}
+                      onChange={(e) => setEditShopId(e.target.value)}
+                      className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                    >
+                      <option value="">{t.selectShop}</option>
+                      {shopOptions.map((shop) => (
+                        <option key={shop.id} value={shop.id}>
+                          {shop.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-neutral-500">
+                      {t.receiverName}
+                    </label>
+                    <input
+                      value={editReceiverName}
+                      onChange={(e) => setEditReceiverName(e.target.value)}
+                      disabled={savingJob || detailLoading}
+                      className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-neutral-500">
+                      {t.receiverPhone}
+                    </label>
+                    <input
+                      value={editReceiverPhone}
+                      onChange={(e) => setEditReceiverPhone(e.target.value)}
+                      disabled={savingJob || detailLoading}
+                      inputMode="tel"
+                      className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-neutral-500">
+                      {t.receiverPhone2}
+                    </label>
+                    <input
+                      value={editReceiverPhone2}
+                      onChange={(e) => setEditReceiverPhone2(e.target.value)}
+                      disabled={savingJob || detailLoading}
+                      inputMode="tel"
+                      className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-neutral-500">
+                      {t.receiverAddress}
+                    </label>
+                    <textarea
+                      value={editReceiverAddress}
+                      onChange={(e) => setEditReceiverAddress(e.target.value)}
+                      disabled={savingJob || detailLoading}
+                      rows={3}
+                      className="w-full resize-y rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-neutral-500">
+                      {t.pickupDate}
+                    </label>
+                    <input
+                      type="date"
+                      value={editPickupDate}
+                      onChange={(e) => setEditPickupDate(e.target.value)}
+                      disabled={savingJob || detailLoading}
+                      className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block text-neutral-500">
+                        {t.paymentType}
+                      </label>
+                      <select
+                        value={editPaymentType}
+                        onChange={(e) =>
+                          setEditPaymentType(
+                            e.target.value as ApiOrderPaymentType,
+                          )
+                        }
+                        disabled={savingJob || detailLoading}
+                        className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                      >
+                        <option value="cash_paid">{t.cashPaid}</option>
+                        <option value="deli_chgs_only">{t.deliChgsOnly}</option>
+                        <option value="package_only">{t.packageOnly}</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-neutral-500">
+                        {t.channel}
+                      </label>
+                      <select
+                        value={editChannel}
+                        onChange={(e) =>
+                          setEditChannel(
+                            e.target.value as ApiFulfillmentChannel,
+                          )
+                        }
+                        disabled={savingJob || detailLoading}
+                        className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                      >
+                        <option value="delivery">{t.channelDelivery}</option>
+                        <option value="royal">{t.channelRoyal}</option>
+                        <option value="freelance">{t.channelFreelance}</option>
+                        <option value="gate">{t.channelGate}</option>
+                        <option value="not_delivery">
+                          {t.channelNotDelivery}
+                        </option>
+                        <option value="return">{t.channelReturn}</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block text-neutral-500">
+                        {t.original}
+                      </label>
+                      <input
+                        value={editOriginalAmount}
+                        onChange={(e) => setEditOriginalAmount(e.target.value)}
+                        disabled={savingJob || detailLoading}
+                        inputMode="decimal"
+                        placeholder="0"
+                        className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-neutral-500">
+                        {t.deliveryFee}
+                      </label>
+                      <input
+                        value={editDeliveryFee}
+                        onChange={(e) => setEditDeliveryFee(e.target.value)}
+                        disabled={savingJob || detailLoading}
+                        inputMode="decimal"
+                        placeholder="0"
+                        className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                      />
+                    </div>
+                  </div>
+
+                  <p className="text-sm text-neutral-600">
+                    {t.amount}:{" "}
+                    <span className="font-semibold text-neutral-950">
+                      {formatMoney(
+                        Number(editOriginalAmount || 0) +
+                          Number(editDeliveryFee || 0),
+                      )}{" "}
+                      MMK
+                    </span>
+                  </p>
+
+                  <div>
+                    <label className="mb-1 block text-neutral-500">{t.note}</label>
+                    <textarea
+                      value={editNote}
+                      onChange={(e) => setEditNote(e.target.value)}
+                      disabled={savingJob || detailLoading}
+                      rows={3}
+                      className="w-full resize-y rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                    />
+                  </div>
+
+                  {editJobError ? (
+                    <p className="text-sm text-red-600">{editJobError}</p>
                   ) : null}
+
+                  <button
+                    type="submit"
+                    disabled={savingJob || detailLoading}
+                    className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-40"
+                  >
+                    {savingJob ? t.savingJob : t.saveJob}
+                  </button>
                 </form>
-              ) : null}
-            </div>
+              ) : (
+                <>
+                  <div>
+                    <p className="mb-1 text-neutral-500">{t.shop}</p>
+                    <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                      <Store size={15} />
+                      {selectedOrder.shop}
+                    </p>
+                  </div>
 
-            <div className="space-y-4 text-sm">
-              <div>
-                <p className="mb-1 text-neutral-500">{t.shop}</p>
-                <p className="flex items-center gap-2 font-semibold text-neutral-900">
-                  <Store size={15} />
-                  {selectedOrder.shop}
-                </p>
-              </div>
+                  <div>
+                    <p className="mb-1 text-neutral-500">{t.customer}</p>
+                    <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                      <User size={15} />
+                      {selectedOrder.customer}
+                    </p>
+                  </div>
 
-              <div>
-                <p className="mb-1 text-neutral-500">{t.customer}</p>
-                <p className="flex items-center gap-2 font-semibold text-neutral-900">
-                  <User size={15} />
-                  {selectedOrder.customer}
-                </p>
-              </div>
+                  <div>
+                    <p className="mb-1 text-neutral-500">{t.phone}</p>
+                    <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                      <Phone size={15} />
+                      {selectedOrder.phone}
+                    </p>
+                  </div>
 
-              <div>
-                <p className="mb-1 text-neutral-500">{t.phone}</p>
-                <p className="flex items-center gap-2 font-semibold text-neutral-900">
-                  <Phone size={15} />
-                  {selectedOrder.phone}
-                </p>
-              </div>
+                  <div>
+                    <p className="mb-1 text-neutral-500">{t.phone2}</p>
+                    <p className="font-semibold text-neutral-900">
+                      {selectedOrder.phone2}
+                    </p>
+                  </div>
 
-              <div>
-                <p className="mb-1 text-neutral-500">{t.phone2}</p>
-                <p className="font-semibold text-neutral-900">
-                  {selectedOrder.phone2}
-                </p>
-              </div>
+                  <div>
+                    <p className="mb-1 text-neutral-500">{t.address}</p>
+                    <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                      <MapPin size={15} />
+                      {selectedOrder.address}
+                    </p>
+                  </div>
 
-              <div>
-                <p className="mb-1 text-neutral-500">{t.address}</p>
-                <p className="flex items-center gap-2 font-semibold text-neutral-900">
-                  <MapPin size={15} />
-                  {selectedOrder.address}
-                </p>
-              </div>
+                  <div>
+                    <p className="mb-1 text-neutral-500">{t.pickupDate}</p>
+                    <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                      <CalendarDays size={15} />
+                      {selectedOrder.pickupDate}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="mb-1 text-neutral-500">{t.channel}</p>
+                    <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                      <Truck size={15} />
+                      {channelLabel(selectedOrder.channel)}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="mb-1 text-neutral-500">{t.paymentType}</p>
+                    <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                      <CreditCard size={15} />
+                      {paymentTypeLabel(selectedOrder.paymentType)}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3 border-t border-neutral-100 pt-4">
+                    <div>
+                      <p className="text-xs text-neutral-500">{t.original}</p>
+                      <p className="mt-1 font-bold text-neutral-950">
+                        {formatMoney(selectedOrder.originalAmount)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-neutral-500">{t.deliveryFee}</p>
+                      <p className="mt-1 font-bold text-neutral-950">
+                        {formatMoney(selectedOrder.deliveryFee)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-neutral-500">{t.amount}</p>
+                      <p className="mt-1 font-bold text-neutral-950">
+                        {formatMoney(selectedOrder.amount)} MMK
+                      </p>
+                    </div>
+                  </div>
+                </>
+              )}
 
               <div>
                 <p className="mb-1 text-neutral-500">{t.parcelPhoto}</p>
@@ -1373,7 +1737,7 @@ export default function OrdersPage() {
                 ) : (
                   <p className="text-sm text-neutral-500">{t.noParcelPhoto}</p>
                 )}
-                {canWrite ? (
+                {canEditOrder ? (
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <label className="cursor-pointer rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-600">
                       {uploadingPhoto
@@ -1411,52 +1775,7 @@ export default function OrdersPage() {
                 ) : null}
               </div>
 
-              <div>
-                <p className="mb-1 text-neutral-500">{t.pickupDate}</p>
-                <p className="flex items-center gap-2 font-semibold text-neutral-900">
-                  <CalendarDays size={15} />
-                  {selectedOrder.pickupDate}
-                </p>
-              </div>
-
-              <div>
-                <p className="mb-1 text-neutral-500">{t.channel}</p>
-                <p className="flex items-center gap-2 font-semibold text-neutral-900">
-                  <Truck size={15} />
-                  {channelLabel(selectedOrder.channel)}
-                </p>
-              </div>
-
-              <div>
-                <p className="mb-1 text-neutral-500">{t.paymentType}</p>
-                <p className="flex items-center gap-2 font-semibold text-neutral-900">
-                  <CreditCard size={15} />
-                  {paymentTypeLabel(selectedOrder.paymentType)}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3 border-t border-neutral-100 pt-4">
-                <div>
-                  <p className="text-xs text-neutral-500">{t.original}</p>
-                  <p className="mt-1 font-bold text-neutral-950">
-                    {formatMoney(selectedOrder.originalAmount)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-neutral-500">{t.deliveryFee}</p>
-                  <p className="mt-1 font-bold text-neutral-950">
-                    {formatMoney(selectedOrder.deliveryFee)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-neutral-500">{t.amount}</p>
-                  <p className="mt-1 font-bold text-neutral-950">
-                    {formatMoney(selectedOrder.amount)} MMK
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3 border-t border-neutral-100 pt-4">
                 <div>
                   <p className="text-xs text-neutral-500">{t.paidAmount}</p>
                   <p className="mt-1 font-bold text-neutral-950">
@@ -1605,7 +1924,7 @@ export default function OrdersPage() {
                 )}
               </div>
 
-              {canWrite && (
+              {canEditOrder && (
                 <form
                   className="space-y-4 border-t border-neutral-100 pt-4"
                   onSubmit={handleSaveSettlement}

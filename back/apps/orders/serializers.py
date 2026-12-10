@@ -371,11 +371,35 @@ class OrderUpdateSerializer(serializers.Serializer):
         required=False,
         help_text="Replacement receiver customer id.",
     )
+    receiver_name = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=150,
+        help_text="Typed receiver name. Resolves/updates customer by phone.",
+    )
+    receiver_phone = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=30,
+        help_text="Typed receiver phone 1.",
+    )
+    receiver_phone2 = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=30,
+        help_text="Optional receiver phone 2.",
+    )
+    receiver_address = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=2000,
+        help_text="Optional receiver address.",
+    )
     pickup_date = serializers.DateField(required=False, allow_null=True)
     items = OrderItemWriteSerializer(
         many=True,
         required=False,
-        help_text="Replacement line items. Allowed only before shipping.",
+        help_text="Replacement line items.",
     )
     original_amount = serializers.DecimalField(
         max_digits=14, decimal_places=2, required=False
@@ -445,6 +469,57 @@ class OrderUpdateSerializer(serializers.Serializer):
 
     def validate_note(self, value):
         return clean_plain_text(value, max_length=2000, required=False, allow_newlines=True)
+
+    def validate_receiver_name(self, value):
+        return clean_plain_text(value, max_length=150, required=False)
+
+    def validate_receiver_phone(self, value):
+        return clean_phone(value, max_length=30, required=False)
+
+    def validate_receiver_phone2(self, value):
+        return clean_phone(value, max_length=30, required=False)
+
+    def validate_receiver_address(self, value):
+        return clean_plain_text(
+            value, max_length=2000, required=False, allow_newlines=True
+        )
+
+    def validate(self, attrs):
+        has_receiver = any(
+            key in attrs
+            for key in (
+                "receiver_name",
+                "receiver_phone",
+                "receiver_phone2",
+                "receiver_address",
+            )
+        )
+        if not has_receiver:
+            return attrs
+
+        name = attrs.get("receiver_name") or ""
+        phone = attrs.get("receiver_phone") or ""
+        if not name or not phone:
+            raise serializers.ValidationError(
+                {
+                    "receiver_phone": [
+                        "receiver_name and receiver_phone are required when updating receiver."
+                    ]
+                }
+            )
+
+        attrs["customer"] = resolve_order_customer(
+            customer=None,
+            receiver_name=name,
+            receiver_phone=phone,
+            receiver_phone2=attrs.get("receiver_phone2") or "",
+            receiver_address=attrs.get("receiver_address") or "",
+        )
+        attrs.pop("receiver_name", None)
+        attrs.pop("receiver_phone", None)
+        attrs.pop("receiver_phone2", None)
+        attrs.pop("receiver_address", None)
+        return attrs
 
 
 class OrderStatusSerializer(serializers.Serializer):

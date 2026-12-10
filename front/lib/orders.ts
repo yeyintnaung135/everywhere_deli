@@ -249,6 +249,16 @@ export async function createOrder(
 }
 
 export type UpdateOrderInput = {
+  shop?: number;
+  receiver_name?: string;
+  receiver_phone?: string;
+  receiver_phone2?: string;
+  receiver_address?: string;
+  pickup_date?: string | null;
+  original_amount?: string;
+  delivery_fee?: string;
+  payment_type?: ApiOrderPaymentType;
+  fulfillment_channel?: ApiFulfillmentChannel;
   cash_paid_at?: string | null;
   cash_paid_amount?: string;
   royal_amount?: string;
@@ -272,6 +282,48 @@ export async function updateOrder(
   input: UpdateOrderInput,
 ): Promise<OrderRow> {
   const payload: Record<string, unknown> = {};
+
+  if (input.shop != null) {
+    payload.shop = input.shop;
+  }
+
+  const receiverName = input.receiver_name?.trim();
+  if (receiverName) {
+    payload.receiver_name = receiverName;
+  }
+
+  const receiverPhone = input.receiver_phone?.trim();
+  if (receiverPhone) {
+    payload.receiver_phone = receiverPhone;
+  }
+
+  if ("receiver_phone2" in input) {
+    payload.receiver_phone2 = input.receiver_phone2?.trim() || "";
+  }
+
+  if ("receiver_address" in input) {
+    payload.receiver_address = input.receiver_address?.trim() || "";
+  }
+
+  if ("pickup_date" in input) {
+    payload.pickup_date = input.pickup_date || null;
+  }
+
+  if (input.original_amount != null && input.original_amount !== "") {
+    payload.original_amount = input.original_amount;
+  }
+
+  if (input.delivery_fee != null && input.delivery_fee !== "") {
+    payload.delivery_fee = input.delivery_fee;
+  }
+
+  if (input.payment_type) {
+    payload.payment_type = input.payment_type;
+  }
+
+  if (input.fulfillment_channel) {
+    payload.fulfillment_channel = input.fulfillment_channel;
+  }
 
   if ("cash_paid_at" in input) {
     payload.cash_paid_at = input.cash_paid_at || null;

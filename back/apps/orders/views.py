@@ -5,7 +5,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.views import APIView
 
 from apps.common.pagination import StandardPagination
-from apps.common.permissions import CanManageOrders, IsStaffOrAdmin
+from apps.common.permissions import CanManageOrders, IsAdminRole, IsStaffOrAdmin
 from apps.common.responses import success_response
 from apps.common.schema import ERROR_RESPONSES
 from apps.common.validators import get_search_param
@@ -162,8 +162,8 @@ class OrderListCreateView(APIView):
         operation_id="orders_partial_update",
         summary="Update order",
         description=(
-            "Admin, Manager, and Staff can update delivery jobs. Charge and channel edits "
-            "are allowed only before shipping. Status may be set to any valid value."
+            "Admin only. Update delivery jobs including shop, receiver, "
+            "amounts, channel, note, settlement, and status."
         ),
         request=OrderUpdateSerializer,
         responses={200: OrderSuccessSerializer, **ERROR_RESPONSES},
@@ -174,7 +174,7 @@ class OrderDetailView(APIView):
 
     def get_permissions(self):
         if self.request.method == "PATCH":
-            return [CanManageOrders()]
+            return [IsAdminRole()]
         return [IsStaffOrAdmin()]
 
     def get(self, request, order_id):
@@ -194,13 +194,13 @@ class OrderDetailView(APIView):
         tags=["Orders"],
         operation_id="orders_change_status",
         summary="Change order status",
-        description="Set order status to any valid value (pending, confirmed, processing, shipping, completed, cancelled).",
+        description="Admin only. Set order status to any valid value (pending, confirmed, processing, shipping, completed, cancelled).",
         request=OrderStatusSerializer,
         responses={200: OrderSuccessSerializer, **ERROR_RESPONSES},
     ),
 )
 class OrderStatusView(APIView):
-    permission_classes = [CanManageOrders]
+    permission_classes = [IsAdminRole]
     serializer_class = OrderStatusSerializer
 
     def post(self, request, order_id):
@@ -216,13 +216,13 @@ class OrderStatusView(APIView):
         tags=["Orders"],
         operation_id="orders_cancel",
         summary="Cancel order",
-        description="Set order status to cancelled from any current status.",
+        description="Admin only. Set order status to cancelled from any current status.",
         request=None,
         responses={200: OrderSuccessSerializer, **ERROR_RESPONSES},
     ),
 )
 class OrderCancelView(APIView):
-    permission_classes = [CanManageOrders]
+    permission_classes = [IsAdminRole]
     serializer_class = OrderDetailSerializer
 
     def post(self, request, order_id):
@@ -251,7 +251,7 @@ class OrderCancelView(APIView):
     ),
 )
 class OrderParcelPhotoView(APIView):
-    permission_classes = [CanManageOrders]
+    permission_classes = [IsAdminRole]
     serializer_class = OrderParcelPhotoSerializer
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 

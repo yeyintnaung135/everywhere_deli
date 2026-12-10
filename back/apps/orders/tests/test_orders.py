@@ -35,6 +35,7 @@ def make_user(username, role_name):
 class OrderAPITests(TestCase):
     def setUp(self):
         self.client = APIClient()
+        self.admin = make_user("admin_user", Role.ADMIN)
         self.staff = make_user("staff_user", Role.STAFF)
         self.delivery = make_user("delivery_user", Role.DELIVERY_STAFF)
         self.shop = Shop.objects.create(name="Ezee Hub", phone="09999999999")
@@ -294,7 +295,7 @@ class OrderAPITests(TestCase):
         self.assertEqual(paged.data["meta"]["page_size"], 1)
 
     def test_status_can_change_to_any_value(self):
-        self._auth("staff_user")
+        self._auth("admin_user")
         created = self._create_courier_job()
         order_id = created.data["data"]["id"]
 
@@ -327,7 +328,7 @@ class OrderAPITests(TestCase):
         self.assertEqual(completed.data["data"]["status"], "completed")
 
     def test_cancel_allowed_from_any_status(self):
-        self._auth("staff_user")
+        self._auth("admin_user")
         created = self._create_courier_job()
         order_id = created.data["data"]["id"]
         cancelled = self.client.post(f"/api/v1/orders/{order_id}/cancel/")
@@ -335,7 +336,7 @@ class OrderAPITests(TestCase):
         self.assertEqual(cancelled.data["data"]["status"], "cancelled")
 
     def test_courier_charge_edits_before_shipping(self):
-        self._auth("staff_user")
+        self._auth("admin_user")
         created = self._create_courier_job()
         order_id = created.data["data"]["id"]
         updated = self.client.patch(
@@ -357,7 +358,7 @@ class OrderAPITests(TestCase):
         self.assertEqual(data["payment_type"], "deli_chgs_only")
 
     def test_settlement_fields_can_be_patched(self):
-        self._auth("staff_user")
+        self._auth("admin_user")
         created = self._create_courier_job(fulfillment_channel="royal")
         order_id = created.data["data"]["id"]
         updated = self.client.patch(
@@ -381,8 +382,8 @@ class OrderAPITests(TestCase):
         self.assertEqual(data["royal_payment_status"], "received")
         self.assertEqual(data["royal_receive_amount"], "45000.00")
 
-    def test_charge_edits_blocked_once_shipping(self):
-        self._auth("staff_user")
+    def test_charge_edits_allowed_after_shipping(self):
+        self._auth("admin_user")
         created = self._create_courier_job()
         order_id = created.data["data"]["id"]
         for status_name in ("confirmed", "processing", "shipping"):
@@ -392,13 +393,39 @@ class OrderAPITests(TestCase):
                 format="json",
             )
             self.assertEqual(response.status_code, 200)
-        blocked = self.client.patch(
+        updated = self.client.patch(
             f"/api/v1/orders/{order_id}/",
             {"delivery_fee": "1000.00"},
             format="json",
         )
-        self.assertEqual(blocked.status_code, 409)
+        self.assertEqual(updated.status_code, 200, updated.data)
+        self.assertEqual(updated.data["data"]["delivery_fee"], "1000.00")
         self.assertTrue(Order.objects.filter(pk=order_id, status="shipping").exists())
+
+    def test_update_receiver_fields_on_order(self):
+        self._auth("admin_user")
+        created = self._create_courier_job()
+        order_id = created.data["data"]["id"]
+        updated = self.client.patch(
+            f"/api/v1/orders/{order_id}/",
+            {
+                "receiver_name": "Su Su",
+                "receiver_phone": "09990001122",
+                "receiver_phone2": "09990003344",
+                "receiver_address": "Bahan",
+                "original_amount": "50000.00",
+                "note": "Updated job",
+            },
+            format="json",
+        )
+        self.assertEqual(updated.status_code, 200, updated.data)
+        data = updated.data["data"]
+        self.assertEqual(data["customer"]["name"], "Su Su")
+        self.assertEqual(data["customer"]["phone"], "09990001122")
+        self.assertEqual(data["customer"]["phone2"], "09990003344")
+        self.assertEqual(data["customer"]["address"], "Bahan")
+        self.assertEqual(data["original_amount"], "50000.00")
+        self.assertEqual(data["note"], "Updated job")
 
     def test_missing_order_returns_404_envelope(self):
         self._auth("staff_user")
@@ -414,7 +441,7 @@ class OrderAPITests(TestCase):
         return SimpleUploadedFile(name, buffer.getvalue(), content_type=content_type)
 
     def test_parcel_photo_upload_replace_and_delete(self):
-        self._auth("staff_user")
+        self._auth("admin_user")
         created = self._create_courier_job()
         order_id = created.data["data"]["id"]
         self.assertIsNone(created.data["data"]["parcel_photo"])
@@ -439,8 +466,8 @@ class OrderAPITests(TestCase):
         self.assertEqual(deleted.status_code, 200, deleted.data)
         self.assertIsNone(deleted.data["data"]["parcel_photo"])
 
-    def test_parcel_photo_rejects_non_image_and_delivery_staff(self):
-        self._auth("staff_user")
+    def test_parcel_photo_rejects_non_image_and_non_admin(self):
+        self._auth("admin_user")
         created = self._create_courier_job()
         order_id = created.data["data"]["id"]
 
@@ -457,10 +484,31 @@ class OrderAPITests(TestCase):
         )
         self.assertEqual(rejected.status_code, 400)
 
+        self._auth("staff_user")
+        staff_blocked = self.client.post(
+            f"/api/v1/orders/{order_id}/parcel-photo/",
+            {"parcel_photo": self._make_photo()},
+            format="multipart",
+        )
+        self.assertEqual(staff_blocked.status_code, 403)
+
         self._auth("delivery_user")
         blocked = self.client.post(
             f"/api/v1/orders/{order_id}/parcel-photo/",
             {"parcel_photo": self._make_photo()},
             format="multipart",
+        )
+        self.assertEqual(blocked.status_code, 403)
+
+    def test_staff_cannot_patch_order(self):
+        self._auth("admin_user")
+        created = self._create_courier_job()
+        order_id = created.data["data"]["id"]
+
+        self._auth("staff_user")
+        blocked = self.client.patch(
+            f"/api/v1/orders/{order_id}/",
+            {"note": "staff edit"},
+            format="json",
         )
         self.assertEqual(blocked.status_code, 403)

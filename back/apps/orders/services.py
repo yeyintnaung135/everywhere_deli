@@ -23,12 +23,6 @@ from apps.shops.models import Shop
 TWOPLACES = Decimal("0.01")
 ZERO = Decimal("0.00")
 
-EDITABLE_STATUSES = {
-    OrderStatus.PENDING,
-    OrderStatus.CONFIRMED,
-    OrderStatus.PROCESSING,
-}
-
 SETTLEMENT_FIELDS = {
     "other_receivable",
     "other_payable",
@@ -233,13 +227,6 @@ def _replace_items(order, prepared_items):
     )
 
 
-def _assert_editable(order):
-    if order.status not in EDITABLE_STATUSES:
-        raise ConflictError(
-            "Order charges can only be changed before shipping."
-        )
-
-
 def apply_status_transition(order, new_status):
     if new_status == order.status:
         return order
@@ -352,24 +339,6 @@ def update_order(order, **fields):
     items = fields.pop("items", None)
     customer = fields.pop("customer", None)
     shop = fields.pop("shop", None)
-
-    charge_keys = {
-        "discount_amount",
-        "delivery_fee",
-        "original_amount",
-        "total_amount",
-        "payment_type",
-        "fulfillment_channel",
-        "pickup_date",
-    }
-    wants_charge_edit = bool(
-        items is not None
-        or customer is not None
-        or shop is not None
-        or any(key in fields for key in charge_keys)
-    )
-    if wants_charge_edit:
-        _assert_editable(order)
 
     if customer is not None:
         customer = _customer_instance(customer)

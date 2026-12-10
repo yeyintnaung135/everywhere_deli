@@ -356,6 +356,8 @@ describe("OrdersPage", () => {
     ).toBeInTheDocument();
     expect(await screen.findByText("ORD-1024")).toBeInTheDocument();
     expect(screen.getByText("Aung Aung")).toBeInTheDocument();
+    expect(screen.getByText("09 123456789")).toBeInTheDocument();
+    expect(screen.getByText("Sanchaung")).toBeInTheDocument();
     expect(screen.getAllByText("Ezee Hub").length).toBeGreaterThan(0);
     expect(screen.queryByText("ORD-1029")).not.toBeInTheDocument();
   });
@@ -410,11 +412,10 @@ describe("OrdersPage", () => {
     expect(
       await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("09 123456789").length).toBeGreaterThan(0);
-    expect(screen.getByText("09 111")).toBeInTheDocument();
-    expect(screen.getByText("Sanchaung")).toBeInTheDocument();
-    expect(screen.getAllByText("Ezee Hub").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Delivery").length).toBeGreaterThan(0);
+    expect(screen.getByDisplayValue("09 123456789")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("09 111")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Sanchaung")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Aung Aung")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Close" }));
 
@@ -526,19 +527,22 @@ describe("OrdersPage", () => {
       name: "အလုပ်အချက်အလက်",
     }).parentElement?.parentElement as HTMLElement;
 
+    const settlementSave = within(dialog).getByRole("button", {
+      name: "အခြေချမှုသိမ်းရန်",
+    });
+    const settlementForm = settlementSave.closest("form") as HTMLElement;
+
     const settlementDates = Array.from(
-      dialog.querySelectorAll('input[type="date"]'),
+      settlementForm.querySelectorAll('input[type="date"]'),
     );
     expect(settlementDates.length).toBeGreaterThan(0);
     await user.type(settlementDates[0] as HTMLElement, "2026-12-08");
 
-    const amountInputs = within(dialog).getAllByPlaceholderText("0");
+    const amountInputs = within(settlementForm).getAllByPlaceholderText("0");
     await user.clear(amountInputs[0]);
     await user.type(amountInputs[0], "40800");
 
-    await user.click(
-      within(dialog).getByRole("button", { name: "အခြေချမှုသိမ်းရန်" }),
-    );
+    await user.click(settlementSave);
 
     await waitFor(() => {
       expect(updateOrder).toHaveBeenCalledWith(
@@ -626,7 +630,7 @@ describe("OrdersPage", () => {
     expect(screen.queryByText("ORD-1024")).not.toBeInTheDocument();
   });
 
-  it("updates job status from dropdown to any value including cancelled reopen", async () => {
+  it("updates full job details including status from detail form", async () => {
     const user = userEvent.setup();
 
     renderWithLanguage(<OrdersPage />);
@@ -639,28 +643,30 @@ describe("OrdersPage", () => {
 
     const statusSelect = screen.getByLabelText("အခြေအနေပြောင်းရန်");
     await user.selectOptions(statusSelect, "cancelled");
-    await user.click(
-      screen.getByRole("button", { name: "အခြေအနေသိမ်းရန်" }),
-    );
+
+    const nameInput = screen.getByDisplayValue("Aung Aung");
+    await user.clear(nameInput);
+    await user.type(nameInput, "Updated Name");
+
+    await user.click(screen.getByRole("button", { name: "အလုပ်သိမ်းရန်" }));
 
     await waitFor(() => {
+      expect(updateOrder).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          receiver_name: "Updated Name",
+          receiver_phone: "09 123456789",
+          shop: 1,
+        }),
+      );
       expect(updateOrderStatus).toHaveBeenCalledWith(1, "cancelled");
-    });
-
-    await user.selectOptions(statusSelect, "pending");
-    await user.click(
-      screen.getByRole("button", { name: "အခြေအနေသိမ်းရန်" }),
-    );
-
-    await waitFor(() => {
-      expect(updateOrderStatus).toHaveBeenCalledWith(1, "pending");
     });
   });
 
-  it("hides status update actions when canWrite is false", async () => {
+  it("hides order edit form for non-admin roles", async () => {
     const user = userEvent.setup();
-    authState.canWrite = false;
-    authState.role = "delivery_staff";
+    authState.canWrite = true;
+    authState.role = "staff";
 
     renderWithLanguage(<OrdersPage />);
     await screen.findByText("ORD-1027");
@@ -670,10 +676,13 @@ describe("OrdersPage", () => {
       await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
     ).toBeInTheDocument();
 
-    expect(screen.queryByText("အခြေအနေပြောင်းရန်")).not.toBeInTheDocument();
     expect(
       screen.queryByLabelText("အခြေအနေပြောင်းရန်"),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "အလုပ်သိမ်းရန်" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Su Su")).toBeInTheDocument();
   });
 
   it("uploads parcel photo after create and rejects non-photo files", async () => {
