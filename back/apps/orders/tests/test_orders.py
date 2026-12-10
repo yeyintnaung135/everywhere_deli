@@ -158,6 +158,8 @@ class OrderAPITests(TestCase):
                 "shop": self.shop.id,
                 "receiver_name": "မောင်မောင်",
                 "receiver_phone": "09998887766",
+                "receiver_phone2": "09991112233",
+                "receiver_address": "စမ်းချောင်း၊ ရန်ကုန်",
                 "original_amount": "10000.00",
                 "delivery_fee": "2000.00",
                 "payment_type": "cash_paid",
@@ -169,9 +171,12 @@ class OrderAPITests(TestCase):
         data = response.data["data"]
         self.assertEqual(data["customer"]["name"], "မောင်မောင်")
         self.assertEqual(data["customer"]["phone"], "09998887766")
-        self.assertTrue(
-            Customer.objects.filter(phone="09998887766", name="မောင်မောင်").exists()
-        )
+        self.assertEqual(data["customer"]["phone2"], "09991112233")
+        self.assertEqual(data["customer"]["address"], "စမ်းချောင်း၊ ရန်ကုန်")
+        created = Customer.objects.get(phone="09998887766")
+        self.assertEqual(created.name, "မောင်မောင်")
+        self.assertEqual(created.phone2, "09991112233")
+        self.assertEqual(created.address, "စမ်းချောင်း၊ ရန်ကုန်")
 
     def test_create_typed_receiver_reuses_existing_phone(self):
         self._auth("staff_user")
@@ -181,6 +186,8 @@ class OrderAPITests(TestCase):
                 "shop": self.shop.id,
                 "receiver_name": "Updated Name",
                 "receiver_phone": self.customer.phone,
+                "receiver_phone2": "09777777777",
+                "receiver_address": "တမွေ၊ ရန်ကုန်",
                 "original_amount": "1000.00",
                 "delivery_fee": "500.00",
             },
@@ -190,8 +197,13 @@ class OrderAPITests(TestCase):
         data = response.data["data"]
         self.assertEqual(data["customer"]["id"], self.customer.id)
         self.assertEqual(data["customer"]["name"], "Updated Name")
+        self.assertEqual(data["customer"]["phone2"], "09777777777")
+        self.assertEqual(data["customer"]["address"], "တမွေ၊ ရန်ကုန်")
         self.customer.refresh_from_db()
         self.assertEqual(self.customer.name, "Updated Name")
+        self.assertEqual(self.customer.phone2, "09777777777")
+        self.assertEqual(self.customer.address, "တမွေ၊ ရန်ကုန်")
+        self.assertEqual(Customer.objects.filter(phone=self.customer.phone).count(), 1)
 
     def test_create_uses_explicit_total_amount(self):
         self._auth("staff_user")

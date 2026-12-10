@@ -106,13 +106,19 @@ def resolve_order_customer(
     customer=None,
     receiver_name="",
     receiver_phone="",
+    receiver_phone2="",
+    receiver_address="",
 ):
-    """Accept an existing customer id/instance, or typed receiver name + phone."""
+    """Accept an existing customer id/instance, or typed receiver fields."""
     if customer is not None:
         return _customer_instance(customer)
 
     name = clean_plain_text(receiver_name, max_length=150, required=True)
     phone = clean_phone(receiver_phone, max_length=30, required=True)
+    phone2 = clean_phone(receiver_phone2, max_length=30, required=False)
+    address = clean_plain_text(
+        receiver_address, max_length=2000, required=False, allow_newlines=True
+    )
 
     existing = Customer.objects.filter(phone=phone).first()
     if existing is not None:
@@ -120,12 +126,22 @@ def resolve_order_customer(
             raise ValidationError(
                 {"receiver_phone": ["Inactive receivers cannot be used for orders."]}
             )
+        update_fields = []
         if name and existing.name != name:
             existing.name = name
-            existing.save(update_fields=["name", "updated_at"])
+            update_fields.append("name")
+        if phone2 and existing.phone2 != phone2:
+            existing.phone2 = phone2
+            update_fields.append("phone2")
+        if address and existing.address != address:
+            existing.address = address
+            update_fields.append("address")
+        if update_fields:
+            update_fields.append("updated_at")
+            existing.save(update_fields=update_fields)
         return existing
 
-    return create_customer(name=name, phone=phone)
+    return create_customer(name=name, phone=phone, phone2=phone2, address=address)
 
 
 def _shop_instance(shop):

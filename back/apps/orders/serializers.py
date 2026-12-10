@@ -180,7 +180,21 @@ class OrderCreateSerializer(serializers.Serializer):
         allow_blank=True,
         default="",
         max_length=30,
-        help_text="Typed receiver phone. Used with receiver_name when customer id is omitted.",
+        help_text="Typed receiver phone 1. Used with receiver_name when customer id is omitted.",
+    )
+    receiver_phone2 = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=30,
+        help_text="Optional typed receiver phone 2. Saved on the customer when resolving by phone 1.",
+    )
+    receiver_address = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=2000,
+        help_text="Optional typed receiver address. Saved on the customer when resolving by phone 1.",
     )
     pickup_date = serializers.DateField(
         required=False,
@@ -289,10 +303,20 @@ class OrderCreateSerializer(serializers.Serializer):
     def validate_receiver_phone(self, value):
         return clean_phone(value, max_length=30, required=False)
 
+    def validate_receiver_phone2(self, value):
+        return clean_phone(value, max_length=30, required=False)
+
+    def validate_receiver_address(self, value):
+        return clean_plain_text(
+            value, max_length=2000, required=False, allow_newlines=True
+        )
+
     def validate(self, attrs):
         customer = attrs.get("customer")
         receiver_name = attrs.pop("receiver_name", "") or ""
         receiver_phone = attrs.pop("receiver_phone", "") or ""
+        receiver_phone2 = attrs.pop("receiver_phone2", "") or ""
+        receiver_address = attrs.pop("receiver_address", "") or ""
 
         if customer is None and not (receiver_name and receiver_phone):
             raise serializers.ValidationError(
@@ -307,6 +331,8 @@ class OrderCreateSerializer(serializers.Serializer):
             customer=customer,
             receiver_name=receiver_name,
             receiver_phone=receiver_phone,
+            receiver_phone2=receiver_phone2,
+            receiver_address=receiver_address,
         )
         return attrs
 
