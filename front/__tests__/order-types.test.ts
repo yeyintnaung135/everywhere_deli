@@ -58,6 +58,7 @@ describe("mapOrder courier fields", () => {
     expect(row.channel).toBe("royal");
     expect(row.payment).toBe("Unpaid");
     expect(row.status).toBe("Pending");
+    expect(row.apiStatus).toBe("pending");
     expect(row.note).toBe("Gate note");
     expect(row.cashPaidAmount).toBe(0);
     expect(row.royalAmount).toBe(0);

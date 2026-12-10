@@ -198,6 +198,7 @@ export type OrderRow = {
   channel: ApiFulfillmentChannel;
   payment: OrderPayment;
   status: OrderStatusLabel;
+  apiStatus: ApiOrderStatus;
   note: string;
   cashPaidAt: string;
   cashPaidAmount: number;
@@ -280,6 +281,7 @@ export function mapOrder(order: ApiOrder): OrderRow {
     channel: order.fulfillment_channel ?? "delivery",
     payment: mapPaymentStatus(order.payment_status),
     status: mapOrderStatus(order.status),
+    apiStatus: order.status,
     note: order.note?.trim() || "",
     cashPaidAt: order.cash_paid_at
       ? formatDisplayDate(`${order.cash_paid_at}T00:00:00`)

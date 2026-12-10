@@ -57,6 +57,33 @@ export function uiStatusToApi(status: string): ApiOrderStatus | null {
   return statusFilterMap[status as OrderStatusLabel] ?? null;
 }
 
+const ALLOWED_TRANSITIONS: Record<ApiOrderStatus, readonly ApiOrderStatus[]> = {
+  pending: ["confirmed", "cancelled"],
+  confirmed: ["processing", "cancelled"],
+  processing: ["shipping", "cancelled"],
+  shipping: ["completed"],
+  completed: [],
+  cancelled: [],
+};
+
+export function nextOrderStatuses(
+  status: ApiOrderStatus,
+): ApiOrderStatus[] {
+  return [...(ALLOWED_TRANSITIONS[status] ?? [])];
+}
+
+export async function updateOrderStatus(
+  orderId: number,
+  status: ApiOrderStatus,
+): Promise<OrderRow> {
+  const { data } = await api<ApiOrder>(`/orders/${orderId}/status/`, {
+    method: "POST",
+    json: { status },
+  });
+
+  return mapOrder(data);
+}
+
 function buildOrdersQuery(params: ListOrdersParams): string {
   const query = new URLSearchParams();
 

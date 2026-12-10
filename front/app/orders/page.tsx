@@ -17,8 +17,10 @@ import {
   createOrder,
   getOrderDetail,
   listOrders,
+  nextOrderStatuses,
   uiStatusToApi,
   updateOrder,
+  updateOrderStatus,
 } from "@/lib/orders";
 import {
   createOrderPayment,
@@ -28,6 +30,7 @@ import { listShops } from "@/lib/shops";
 import type {
   ApiFulfillmentChannel,
   ApiOrderPaymentType,
+  ApiOrderStatus,
   ApiPayment,
   ApiPaymentMethod,
   ApiShop,
@@ -89,6 +92,7 @@ const translations = {
     completed: "Completed",
     cancelled: "Cancelled",
     pendingLabel: "Pending",
+    confirmedLabel: "Confirmed",
     detail: "Job Details",
     phone: "Phone",
     phone2: "Phone 2",
@@ -154,6 +158,9 @@ const translations = {
     royalReceiveAmt: "Royal Receive Amount",
     saveSettlement: "Save Settlement",
     savingSettlement: "Saving…",
+    updateStatus: "Update status",
+    markAs: "Mark as",
+    updatingStatus: "Updating…",
   },
   my: {
     title: "အော်ဒါများ",
@@ -189,6 +196,7 @@ const translations = {
     completed: "ပြီးဆုံး",
     cancelled: "ပယ်ဖျက်",
     pendingLabel: "စောင့်ဆိုင်းဆဲ",
+    confirmedLabel: "အတည်ပြုပြီး",
     detail: "အလုပ်အချက်အလက်",
     phone: "ဖုန်း",
     phone2: "ဖုန်း ၂",
@@ -254,6 +262,9 @@ const translations = {
     royalReceiveAmt: "Royal လက်ခံပမာဏ",
     saveSettlement: "အခြေချမှုသိမ်းရန်",
     savingSettlement: "သိမ်းနေသည်…",
+    updateStatus: "အခြေအနေပြောင်းရန်",
+    markAs: "ပြောင်းရန်",
+    updatingStatus: "ပြောင်းနေသည်…",
   },
 };
 
@@ -333,6 +344,8 @@ export default function OrdersPage() {
   const [settleRoyalReceiveAmount, setSettleRoyalReceiveAmount] = useState("");
   const [settleError, setSettleError] = useState("");
   const [savingSettlement, setSavingSettlement] = useState(false);
+  const [statusError, setStatusError] = useState("");
+  const [updatingStatus, setUpdatingStatus] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [shopOptions, setShopOptions] = useState<ApiShop[]>([]);
   const [createShopId, setCreateShopId] = useState("");
@@ -484,6 +497,19 @@ export default function OrdersPage() {
     return labels[value] ?? value;
   };
 
+  const apiStatusLabel = (value: ApiOrderStatus) => {
+    const labels: Record<ApiOrderStatus, string> = {
+      pending: t.pendingLabel,
+      confirmed: t.confirmedLabel,
+      processing: t.processing,
+      shipping: t.shipping,
+      completed: t.completed,
+      cancelled: t.cancelled,
+    };
+
+    return labels[value] ?? value;
+  };
+
   const paymentTypeLabel = (value: ApiOrderPaymentType) => {
     const labels: Record<ApiOrderPaymentType, string> = {
       cash_paid: t.cashPaid,
@@ -558,6 +584,7 @@ export default function OrdersPage() {
     setOrderPayments([]);
     resetPayForm(order.remainingBalance);
     setSettleError("");
+    setStatusError("");
 
     try {
       const [detail, paymentsResult] = await Promise.all([
@@ -577,7 +604,7 @@ export default function OrdersPage() {
   }
 
   function closeOrderDetail() {
-    if (paying || savingSettlement) {
+    if (paying || savingSettlement || updatingStatus) {
       return;
     }
 
@@ -585,6 +612,31 @@ export default function OrdersPage() {
     setOrderPayments([]);
     resetPayForm();
     setSettleError("");
+    setStatusError("");
+  }
+
+  async function handleStatusUpdate(nextStatus: ApiOrderStatus) {
+    if (!selectedOrder || updatingStatus) {
+      return;
+    }
+
+    const allowed = nextOrderStatuses(selectedOrder.apiStatus);
+    if (!allowed.includes(nextStatus)) {
+      return;
+    }
+
+    setUpdatingStatus(true);
+    setStatusError("");
+
+    try {
+      await updateOrderStatus(selectedOrder.dbId, nextStatus);
+      await refreshSelectedOrder(selectedOrder.dbId);
+      setReloadToken((token) => token + 1);
+    } catch (err) {
+      setStatusError(getErrorMessage(err));
+    } finally {
+      setUpdatingStatus(false);
+    }
   }
 
   async function refreshSelectedOrder(orderId: number) {
@@ -1078,7 +1130,7 @@ export default function OrdersPage() {
               <button
                 type="button"
                 onClick={closeOrderDetail}
-                disabled={paying || savingSettlement}
+                disabled={paying || savingSettlement || updatingStatus}
                 className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100 disabled:opacity-40"
                 aria-label="Close"
               >
@@ -1103,6 +1155,41 @@ export default function OrdersPage() {
               {detailLoading ? (
                 <p className="mt-2 text-xs text-neutral-500">{t.loading}</p>
               ) : null}
+              {canWrite &&
+                nextOrderStatuses(selectedOrder.apiStatus).length > 0 && (
+                  <div className="mt-4 border-t border-neutral-100 pt-4">
+                    <p className="mb-2 text-sm font-semibold text-neutral-950">
+                      {t.updateStatus}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {nextOrderStatuses(selectedOrder.apiStatus).map(
+                        (nextStatus) => {
+                          const isCancel = nextStatus === "cancelled";
+                          return (
+                            <button
+                              key={nextStatus}
+                              type="button"
+                              disabled={updatingStatus || detailLoading}
+                              onClick={() => handleStatusUpdate(nextStatus)}
+                              className={
+                                isCancel
+                                  ? "rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-40"
+                                  : "rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-600 disabled:opacity-40"
+                              }
+                            >
+                              {updatingStatus
+                                ? t.updatingStatus
+                                : `${t.markAs} ${apiStatusLabel(nextStatus)}`}
+                            </button>
+                          );
+                        },
+                      )}
+                    </div>
+                    {statusError ? (
+                      <p className="mt-2 text-xs text-red-600">{statusError}</p>
+                    ) : null}
+                  </div>
+                )}
             </div>
 
             <div className="space-y-4 text-sm">

@@ -132,9 +132,15 @@ const createOrder = vi.fn();
 const countOrders = vi.fn();
 const getOrderDetail = vi.fn();
 const updateOrder = vi.fn();
+const updateOrderStatus = vi.fn();
 const listShops = vi.fn();
 const listOrderPayments = vi.fn();
 const createOrderPayment = vi.fn();
+
+const authState = {
+  canWrite: true,
+  role: "admin" as "admin" | "manager" | "staff" | "delivery_staff",
+};
 
 vi.mock("@/components/auth/AuthProvider", () => ({
   useAuth: () => ({
@@ -146,11 +152,11 @@ vi.mock("@/components/auth/AuthProvider", () => ({
       last_name: "User",
       is_staff: true,
       is_superuser: true,
-      role: "admin",
+      role: authState.role,
     },
     status: "authenticated",
     isAuthenticated: true,
-    canWrite: true,
+    canWrite: authState.canWrite,
     login: vi.fn(),
     logout: vi.fn(),
     refreshUser: vi.fn(),
@@ -169,6 +175,7 @@ vi.mock("@/lib/orders", async () => {
     countOrders: (...args: unknown[]) => countOrders(...args),
     getOrderDetail: (...args: unknown[]) => getOrderDetail(...args),
     updateOrder: (...args: unknown[]) => updateOrder(...args),
+    updateOrderStatus: (...args: unknown[]) => updateOrderStatus(...args),
   };
 });
 
@@ -229,11 +236,15 @@ function filterOrders(params: {
 
 describe("OrdersPage", () => {
   beforeEach(() => {
+    authState.canWrite = true;
+    authState.role = "admin";
+
     listOrders.mockReset();
     createOrder.mockReset();
     countOrders.mockReset();
     getOrderDetail.mockReset();
     updateOrder.mockReset();
+    updateOrderStatus.mockReset();
     listShops.mockReset();
     listOrderPayments.mockReset();
     createOrderPayment.mockReset();
@@ -297,6 +308,15 @@ describe("OrdersPage", () => {
         }),
       ),
     );
+
+    updateOrderStatus.mockImplementation(async (id: number, status: string) => {
+      const current = findApiOrder(id);
+      const updated = { ...current, status: status as ApiOrder["status"] };
+      getOrderDetail.mockImplementation(async (orderId: number) =>
+        orderId === id ? updated : findApiOrder(orderId),
+      );
+      return mapOrder(updated);
+    });
   });
 
   it("renders the default Myanmar orders heading and first page of orders", async () => {
@@ -575,5 +595,58 @@ describe("OrdersPage", () => {
 
     expect(await screen.findByText("ORD-1029")).toBeInTheDocument();
     expect(screen.queryByText("ORD-1024")).not.toBeInTheDocument();
+  });
+
+  it("updates pending job status to confirmed", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1027");
+
+    await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
+    expect(
+      await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "ပြောင်းရန် အတည်ပြုပြီး" }),
+    );
+
+    await waitFor(() => {
+      expect(updateOrderStatus).toHaveBeenCalledWith(4, "confirmed");
+    });
+  });
+
+  it("hides status update actions when canWrite is false", async () => {
+    const user = userEvent.setup();
+    authState.canWrite = false;
+    authState.role = "delivery_staff";
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1027");
+
+    await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
+    expect(
+      await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+    ).toBeInTheDocument();
+
+    expect(screen.queryByText("အခြေအနေပြောင်းရန်")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "ပြောင်းရန် အတည်ပြုပြီး" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides status update actions for completed jobs", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1024");
+
+    await user.click(screen.getByRole("button", { name: "View ORD-1024" }));
+    expect(
+      await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+    ).toBeInTheDocument();
+
+    expect(screen.queryByText("အခြေအနေပြောင်းရန်")).not.toBeInTheDocument();
   });
 });
