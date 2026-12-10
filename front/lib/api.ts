@@ -168,6 +168,8 @@ export async function api<T>(
   if (json !== undefined) {
     headers.set("Content-Type", "application/json");
     body = JSON.stringify(json);
+  } else if (body instanceof FormData) {
+    headers.delete("Content-Type");
   }
 
   if (auth) {

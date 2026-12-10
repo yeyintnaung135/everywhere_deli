@@ -1,6 +1,7 @@
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.exceptions import NotFound
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.views import APIView
 
 from apps.common.pagination import StandardPagination
@@ -15,12 +16,20 @@ from apps.orders.serializers import (
     OrderCreateSerializer,
     OrderDetailSerializer,
     OrderListSuccessSerializer,
+    OrderParcelPhotoSerializer,
     OrderSerializer,
     OrderStatusSerializer,
     OrderSuccessSerializer,
     OrderUpdateSerializer,
 )
-from apps.orders.services import cancel_order, change_order_status, create_order, update_order
+from apps.orders.services import (
+    cancel_order,
+    change_order_status,
+    clear_order_parcel_photo,
+    create_order,
+    set_order_parcel_photo,
+    update_order,
+)
 from apps.payments.filters import PaymentFilter
 from apps.payments.selectors import list_order_payments
 from apps.payments.serializers import (
@@ -79,6 +88,11 @@ def _order_or_404(order_id):
     return order
 
 
+def _order_payload(order, request, *, detail=True):
+    serializer_class = OrderDetailSerializer if detail else OrderSerializer
+    return serializer_class(order, context={"request": request}).data
+
+
 @extend_schema_view(
     get=extend_schema(
         tags=["Orders"],
@@ -121,13 +135,18 @@ class OrderListCreateView(APIView):
         queryset = OrderFilter(request.query_params, queryset=queryset).qs
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        return paginator.get_paginated_response(OrderSerializer(page, many=True).data)
+        return paginator.get_paginated_response(
+            OrderSerializer(page, many=True, context={"request": request}).data
+        )
 
     def post(self, request):
         serializer = OrderCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         order = create_order(**serializer.validated_data)
-        return success_response(OrderDetailSerializer(order).data, status=status.HTTP_201_CREATED)
+        return success_response(
+            _order_payload(order, request),
+            status=status.HTTP_201_CREATED,
+        )
 
 
 @extend_schema_view(
@@ -160,14 +179,14 @@ class OrderDetailView(APIView):
 
     def get(self, request, order_id):
         order = _order_or_404(order_id)
-        return success_response(OrderDetailSerializer(order).data)
+        return success_response(_order_payload(order, request))
 
     def patch(self, request, order_id):
         order = _order_or_404(order_id)
         serializer = OrderUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         order = update_order(order, **serializer.validated_data)
-        return success_response(OrderDetailSerializer(order).data)
+        return success_response(_order_payload(order, request))
 
 
 @extend_schema_view(
@@ -189,7 +208,7 @@ class OrderStatusView(APIView):
         serializer = OrderStatusSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         order = change_order_status(order, serializer.validated_data["status"])
-        return success_response(OrderDetailSerializer(order).data)
+        return success_response(_order_payload(order, request))
 
 
 @extend_schema_view(
@@ -209,7 +228,47 @@ class OrderCancelView(APIView):
     def post(self, request, order_id):
         order = _order_or_404(order_id)
         order = cancel_order(order)
-        return success_response(OrderDetailSerializer(order).data)
+        return success_response(_order_payload(order, request))
+
+
+@extend_schema_view(
+    post=extend_schema(
+        tags=["Orders"],
+        operation_id="orders_upload_parcel_photo",
+        summary="Upload parcel photo",
+        description=(
+            "Upload or replace the single parcel photo. JPEG, PNG, or WebP only. Max 5MB."
+        ),
+        request=OrderParcelPhotoSerializer,
+        responses={200: OrderSuccessSerializer, **ERROR_RESPONSES},
+    ),
+    delete=extend_schema(
+        tags=["Orders"],
+        operation_id="orders_delete_parcel_photo",
+        summary="Delete parcel photo",
+        description="Remove the parcel photo from the order.",
+        responses={200: OrderSuccessSerializer, **ERROR_RESPONSES},
+    ),
+)
+class OrderParcelPhotoView(APIView):
+    permission_classes = [CanManageOrders]
+    serializer_class = OrderParcelPhotoSerializer
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def post(self, request, order_id):
+        order = _order_or_404(order_id)
+        serializer = OrderParcelPhotoSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        order = set_order_parcel_photo(
+            order,
+            serializer.validated_data["parcel_photo"],
+        )
+        return success_response(_order_payload(order, request))
+
+    def delete(self, request, order_id):
+        order = _order_or_404(order_id)
+        order = clear_order_parcel_photo(order)
+        return success_response(_order_payload(order, request))
 
 
 @extend_schema_view(

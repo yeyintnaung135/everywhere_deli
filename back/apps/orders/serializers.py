@@ -12,6 +12,7 @@ from apps.orders.models import (
     OrderStatus,
 )
 from apps.orders.selectors import PAYMENT_PAID, PAYMENT_PARTIAL, PAYMENT_UNPAID
+from apps.orders.parcel_photo import validate_parcel_photo_file
 from apps.orders.services import resolve_order_customer
 from apps.payments.models import Payment
 from apps.products.models import Product
@@ -87,6 +88,9 @@ class OrderSerializer(serializers.ModelSerializer):
     shop = OrderShopSerializer(read_only=True)
     customer = OrderCustomerSerializer(read_only=True)
     items = OrderItemSerializer(many=True, read_only=True)
+    parcel_photo = serializers.SerializerMethodField(
+        help_text="Absolute URL of the parcel photo, or null.",
+    )
     total_paid = serializers.DecimalField(
         max_digits=14,
         decimal_places=2,
@@ -136,6 +140,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "remaining_balance",
             "payment_status",
             "note",
+            "parcel_photo",
             "created_at",
             "updated_at",
         )
@@ -148,6 +153,24 @@ class OrderSerializer(serializers.ModelSerializer):
             "delivery_fee": {"help_text": "Delivery charges."},
             "total_amount": {"help_text": "Amount to collect from the receiver."},
         }
+
+    def get_parcel_photo(self, obj):
+        if not obj.parcel_photo:
+            return None
+        request = self.context.get("request")
+        url = obj.parcel_photo.url
+        if request is not None:
+            return request.build_absolute_uri(url)
+        return url
+
+
+class OrderParcelPhotoSerializer(serializers.Serializer):
+    parcel_photo = serializers.ImageField(
+        help_text="Parcel photo file. JPEG, PNG, or WebP only. Max 5MB.",
+    )
+
+    def validate_parcel_photo(self, value):
+        return validate_parcel_photo_file(value)
 
 
 class OrderDetailSerializer(OrderSerializer):

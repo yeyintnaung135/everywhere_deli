@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -133,6 +133,8 @@ const countOrders = vi.fn();
 const getOrderDetail = vi.fn();
 const updateOrder = vi.fn();
 const updateOrderStatus = vi.fn();
+const uploadOrderParcelPhoto = vi.fn();
+const deleteOrderParcelPhoto = vi.fn();
 const listShops = vi.fn();
 const listOrderPayments = vi.fn();
 const createOrderPayment = vi.fn();
@@ -176,6 +178,10 @@ vi.mock("@/lib/orders", async () => {
     getOrderDetail: (...args: unknown[]) => getOrderDetail(...args),
     updateOrder: (...args: unknown[]) => updateOrder(...args),
     updateOrderStatus: (...args: unknown[]) => updateOrderStatus(...args),
+    uploadOrderParcelPhoto: (...args: unknown[]) =>
+      uploadOrderParcelPhoto(...args),
+    deleteOrderParcelPhoto: (...args: unknown[]) =>
+      deleteOrderParcelPhoto(...args),
   };
 });
 
@@ -245,6 +251,8 @@ describe("OrdersPage", () => {
     getOrderDetail.mockReset();
     updateOrder.mockReset();
     updateOrderStatus.mockReset();
+    uploadOrderParcelPhoto.mockReset();
+    deleteOrderParcelPhoto.mockReset();
     listShops.mockReset();
     listOrderPayments.mockReset();
     createOrderPayment.mockReset();
@@ -312,6 +320,27 @@ describe("OrdersPage", () => {
     updateOrderStatus.mockImplementation(async (id: number, status: string) => {
       const current = findApiOrder(id);
       const updated = { ...current, status: status as ApiOrder["status"] };
+      getOrderDetail.mockImplementation(async (orderId: number) =>
+        orderId === id ? updated : findApiOrder(orderId),
+      );
+      return mapOrder(updated);
+    });
+
+    uploadOrderParcelPhoto.mockImplementation(async (id: number) => {
+      const current = findApiOrder(id);
+      const updated = {
+        ...current,
+        parcel_photo: "http://localhost/media/orders/parcels/test.jpg",
+      };
+      getOrderDetail.mockImplementation(async (orderId: number) =>
+        orderId === id ? updated : findApiOrder(orderId),
+      );
+      return mapOrder(updated);
+    });
+
+    deleteOrderParcelPhoto.mockImplementation(async (id: number) => {
+      const current = findApiOrder(id);
+      const updated = { ...current, parcel_photo: null };
       getOrderDetail.mockImplementation(async (orderId: number) =>
         orderId === id ? updated : findApiOrder(orderId),
       );
@@ -645,5 +674,97 @@ describe("OrdersPage", () => {
     expect(
       screen.queryByLabelText("အခြေအနေပြောင်းရန်"),
     ).not.toBeInTheDocument();
+  });
+
+  it("uploads parcel photo after create and rejects non-photo files", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1024");
+
+    await user.click(screen.getByRole("button", { name: "အလုပ်အသစ်" }));
+
+    const dialog = screen.getByRole("heading", {
+      name: "ပို့ဆောင်မှုအလုပ်အသစ်",
+    }).parentElement?.parentElement as HTMLElement;
+
+    await user.selectOptions(
+      within(dialog).getAllByRole("combobox")[0],
+      "1",
+    );
+    await user.type(
+      within(dialog).getByPlaceholderText("လက်ခံသူအမည် ရိုက်ထည့်ရန်"),
+      "မောင်မောင်",
+    );
+    await user.type(
+      within(dialog).getByPlaceholderText("09xxxxxxxxx"),
+      "09998887766",
+    );
+
+    const photoInput = within(dialog).getByLabelText(
+      "ပါဆယ်ပုံ",
+    ) as HTMLInputElement;
+    const pdf = new File(["%PDF"], "notes.pdf", { type: "application/pdf" });
+    fireEvent.change(photoInput, { target: { files: [pdf] } });
+
+    expect(
+      await within(dialog).findByText(
+        "ဓာတ်ပုံဖိုင်သာ တင်နိုင်သည် (JPEG, PNG, WebP)။",
+      ),
+    ).toBeInTheDocument();
+
+    const photo = new File(["fake-image"], "parcel.jpg", {
+      type: "image/jpeg",
+    });
+    fireEvent.change(photoInput, { target: { files: [photo] } });
+
+    const amountInputs = within(dialog).getAllByPlaceholderText("0");
+    await user.type(amountInputs[0], "1000");
+    await user.type(amountInputs[1], "500");
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "အလုပ်ဖန်တီးရန်" }),
+    );
+
+    await waitFor(() => {
+      expect(createOrder).toHaveBeenCalled();
+      expect(uploadOrderParcelPhoto).toHaveBeenCalledWith(
+        2000,
+        expect.any(File),
+      );
+    });
+  });
+
+  it("uploads and removes parcel photo from job details", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1027");
+
+    await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
+    expect(
+      await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+    ).toBeInTheDocument();
+
+    expect(screen.getByText("ပါဆယ်ပုံ မတွဲရသေးပါ။")).toBeInTheDocument();
+
+    const photo = new File(["fake-image"], "parcel.jpg", {
+      type: "image/jpeg",
+    });
+    fireEvent.change(screen.getByLabelText("ပါဆယ်ပုံ"), {
+      target: { files: [photo] },
+    });
+
+    await waitFor(() => {
+      expect(uploadOrderParcelPhoto).toHaveBeenCalledWith(4, expect.any(File));
+    });
+
+    expect(await screen.findByAltText("ပါဆယ်ပုံ")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "ပုံဖယ်ရန်" }));
+
+    await waitFor(() => {
+      expect(deleteOrderParcelPhoto).toHaveBeenCalledWith(4);
+    });
   });
 });

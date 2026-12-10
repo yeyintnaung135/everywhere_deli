@@ -1,7 +1,10 @@
 from decimal import Decimal
+from io import BytesIO
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from PIL import Image
 from rest_framework.test import APIClient
 
 from apps.common.models import Role
@@ -404,3 +407,60 @@ class OrderAPITests(TestCase):
         self.assertFalse(response.data["success"])
         self.assertEqual(response.data["data"], {})
         self.assertIn("message", response.data)
+
+    def _make_photo(self, name="parcel.jpg", image_format="JPEG", content_type="image/jpeg"):
+        buffer = BytesIO()
+        Image.new("RGB", (32, 32), color=(20, 120, 200)).save(buffer, format=image_format)
+        return SimpleUploadedFile(name, buffer.getvalue(), content_type=content_type)
+
+    def test_parcel_photo_upload_replace_and_delete(self):
+        self._auth("staff_user")
+        created = self._create_courier_job()
+        order_id = created.data["data"]["id"]
+        self.assertIsNone(created.data["data"]["parcel_photo"])
+
+        uploaded = self.client.post(
+            f"/api/v1/orders/{order_id}/parcel-photo/",
+            {"parcel_photo": self._make_photo()},
+            format="multipart",
+        )
+        self.assertEqual(uploaded.status_code, 200, uploaded.data)
+        self.assertTrue(uploaded.data["data"]["parcel_photo"])
+
+        replaced = self.client.post(
+            f"/api/v1/orders/{order_id}/parcel-photo/",
+            {"parcel_photo": self._make_photo(name="parcel.png", image_format="PNG", content_type="image/png")},
+            format="multipart",
+        )
+        self.assertEqual(replaced.status_code, 200, replaced.data)
+        self.assertTrue(replaced.data["data"]["parcel_photo"])
+
+        deleted = self.client.delete(f"/api/v1/orders/{order_id}/parcel-photo/")
+        self.assertEqual(deleted.status_code, 200, deleted.data)
+        self.assertIsNone(deleted.data["data"]["parcel_photo"])
+
+    def test_parcel_photo_rejects_non_image_and_delivery_staff(self):
+        self._auth("staff_user")
+        created = self._create_courier_job()
+        order_id = created.data["data"]["id"]
+
+        rejected = self.client.post(
+            f"/api/v1/orders/{order_id}/parcel-photo/",
+            {
+                "parcel_photo": SimpleUploadedFile(
+                    "notes.pdf",
+                    b"%PDF-1.4 fake",
+                    content_type="application/pdf",
+                )
+            },
+            format="multipart",
+        )
+        self.assertEqual(rejected.status_code, 400)
+
+        self._auth("delivery_user")
+        blocked = self.client.post(
+            f"/api/v1/orders/{order_id}/parcel-photo/",
+            {"parcel_photo": self._make_photo()},
+            format="multipart",
+        )
+        self.assertEqual(blocked.status_code, 403)

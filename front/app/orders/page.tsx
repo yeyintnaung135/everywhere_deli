@@ -16,11 +16,15 @@ import {
   ALL_ORDER_STATUSES,
   countOrders,
   createOrder,
+  deleteOrderParcelPhoto,
   getOrderDetail,
+  isAllowedParcelPhoto,
   listOrders,
+  MAX_PARCEL_PHOTO_BYTES,
   uiStatusToApi,
   updateOrder,
   updateOrderStatus,
+  uploadOrderParcelPhoto,
 } from "@/lib/orders";
 import {
   createOrderPayment,
@@ -161,6 +165,15 @@ const translations = {
     updateStatus: "Update status",
     saveStatus: "Save status",
     updatingStatus: "Updating…",
+    parcelPhoto: "Parcel photo",
+    parcelPhotoHint: "JPEG, PNG, or WebP. Max 5MB.",
+    parcelPhotoRequiredType: "Only photo files are allowed (JPEG, PNG, or WebP).",
+    parcelPhotoTooLarge: "Parcel photo must be 5MB or smaller.",
+    choosePhoto: "Choose photo",
+    replacePhoto: "Replace photo",
+    removePhoto: "Remove photo",
+    noParcelPhoto: "No parcel photo attached.",
+    uploadingPhoto: "Uploading…",
   },
   my: {
     title: "အော်ဒါများ",
@@ -265,6 +278,15 @@ const translations = {
     updateStatus: "အခြေအနေပြောင်းရန်",
     saveStatus: "အခြေအနေသိမ်းရန်",
     updatingStatus: "ပြောင်းနေသည်…",
+    parcelPhoto: "ပါဆယ်ပုံ",
+    parcelPhotoHint: "JPEG, PNG, သို့မဟုတ် WebP။ အများဆုံး 5MB။",
+    parcelPhotoRequiredType: "ဓာတ်ပုံဖိုင်သာ တင်နိုင်သည် (JPEG, PNG, WebP)။",
+    parcelPhotoTooLarge: "ပါဆယ်ပုံသည် 5MB ထက် မကျော်ရ။",
+    choosePhoto: "ပုံရွေးရန်",
+    replacePhoto: "ပုံပြောင်းရန်",
+    removePhoto: "ပုံဖယ်ရန်",
+    noParcelPhoto: "ပါဆယ်ပုံ မတွဲရသေးပါ။",
+    uploadingPhoto: "တင်နေသည်…",
   },
 };
 
@@ -363,9 +385,13 @@ export default function OrdersPage() {
   const [createChannel, setCreateChannel] =
     useState<ApiFulfillmentChannel>("delivery");
   const [createNote, setCreateNote] = useState("");
+  const [createParcelPhoto, setCreateParcelPhoto] = useState<File | null>(null);
+  const [createParcelPreview, setCreateParcelPreview] = useState("");
   const [createError, setCreateError] = useState("");
   const [creating, setCreating] = useState(false);
   const [loadingOptions, setLoadingOptions] = useState(false);
+  const [photoError, setPhotoError] = useState("");
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
@@ -588,6 +614,7 @@ export default function OrdersPage() {
     resetPayForm(order.remainingBalance);
     setSettleError("");
     setStatusError("");
+    setPhotoError("");
     setEditStatus(order.apiStatus);
 
     try {
@@ -608,8 +635,52 @@ export default function OrdersPage() {
     }
   }
 
+  async function handleDetailParcelPhotoChange(file: File | null) {
+    if (!selectedOrder || !file || uploadingPhoto) {
+      return;
+    }
+
+    const validationError = validateParcelPhotoFile(file);
+    if (validationError) {
+      setPhotoError(validationError);
+      return;
+    }
+
+    setUploadingPhoto(true);
+    setPhotoError("");
+
+    try {
+      await uploadOrderParcelPhoto(selectedOrder.dbId, file);
+      await refreshSelectedOrder(selectedOrder.dbId);
+      setReloadToken((token) => token + 1);
+    } catch (err) {
+      setPhotoError(getErrorMessage(err));
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
+
+  async function handleRemoveParcelPhoto() {
+    if (!selectedOrder || uploadingPhoto) {
+      return;
+    }
+
+    setUploadingPhoto(true);
+    setPhotoError("");
+
+    try {
+      await deleteOrderParcelPhoto(selectedOrder.dbId);
+      await refreshSelectedOrder(selectedOrder.dbId);
+      setReloadToken((token) => token + 1);
+    } catch (err) {
+      setPhotoError(getErrorMessage(err));
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
+
   function closeOrderDetail() {
-    if (paying || savingSettlement || updatingStatus) {
+    if (paying || savingSettlement || updatingStatus || uploadingPhoto) {
       return;
     }
 
@@ -618,6 +689,7 @@ export default function OrdersPage() {
     resetPayForm();
     setSettleError("");
     setStatusError("");
+    setPhotoError("");
   }
 
   async function handleStatusUpdate(event: FormEvent) {
@@ -734,7 +806,34 @@ export default function OrdersPage() {
     setCreatePaymentType("cash_paid");
     setCreateChannel("delivery");
     setCreateNote("");
+    setCreateParcelPhoto(null);
+    setCreateParcelPreview((prev) => {
+      if (prev) {
+        URL.revokeObjectURL(prev);
+      }
+      return "";
+    });
     setCreateError("");
+  }
+
+  function validateParcelPhotoFile(file: File): string {
+    if (file.size > MAX_PARCEL_PHOTO_BYTES) {
+      return t.parcelPhotoTooLarge;
+    }
+    if (!isAllowedParcelPhoto(file)) {
+      return t.parcelPhotoRequiredType;
+    }
+    return "";
+  }
+
+  function onCreateParcelPhotoChange(file: File | null) {
+    setCreateParcelPreview((prev) => {
+      if (prev) {
+        URL.revokeObjectURL(prev);
+      }
+      return file ? URL.createObjectURL(file) : "";
+    });
+    setCreateParcelPhoto(file);
   }
 
   async function openCreate() {
@@ -784,11 +883,19 @@ export default function OrdersPage() {
       return;
     }
 
+    if (createParcelPhoto) {
+      const photoValidationError = validateParcelPhotoFile(createParcelPhoto);
+      if (photoValidationError) {
+        setCreateError(photoValidationError);
+        return;
+      }
+    }
+
     setCreating(true);
     setCreateError("");
 
     try {
-      await createOrder({
+      const created = await createOrder({
         shop: Number(createShopId),
         receiver_name: createReceiverName,
         receiver_phone: createReceiverPhone,
@@ -801,6 +908,11 @@ export default function OrdersPage() {
         fulfillment_channel: createChannel,
         note: createNote,
       });
+
+      if (createParcelPhoto) {
+        await uploadOrderParcelPhoto(created.dbId, createParcelPhoto);
+      }
+
       setShowCreate(false);
       resetCreateForm();
       setCurrentPage(1);
@@ -1139,7 +1251,9 @@ export default function OrdersPage() {
               <button
                 type="button"
                 onClick={closeOrderDetail}
-                disabled={paying || savingSettlement || updatingStatus}
+                disabled={
+                  paying || savingSettlement || updatingStatus || uploadingPhoto
+                }
                 className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100 disabled:opacity-40"
                 aria-label="Close"
               >
@@ -1245,6 +1359,56 @@ export default function OrdersPage() {
                   <MapPin size={15} />
                   {selectedOrder.address}
                 </p>
+              </div>
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.parcelPhoto}</p>
+                {selectedOrder.parcelPhoto ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={selectedOrder.parcelPhoto}
+                    alt={t.parcelPhoto}
+                    className="mt-1 max-h-48 rounded-xl border border-neutral-200 object-cover"
+                  />
+                ) : (
+                  <p className="text-sm text-neutral-500">{t.noParcelPhoto}</p>
+                )}
+                {canWrite ? (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <label className="cursor-pointer rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-600">
+                      {uploadingPhoto
+                        ? t.uploadingPhoto
+                        : selectedOrder.parcelPhoto
+                          ? t.replacePhoto
+                          : t.choosePhoto}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={uploadingPhoto || detailLoading}
+                        aria-label={t.parcelPhoto}
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0] ?? null;
+                          e.target.value = "";
+                          void handleDetailParcelPhotoChange(file);
+                        }}
+                      />
+                    </label>
+                    {selectedOrder.parcelPhoto ? (
+                      <button
+                        type="button"
+                        disabled={uploadingPhoto || detailLoading}
+                        onClick={() => void handleRemoveParcelPhoto()}
+                        className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-40"
+                      >
+                        {t.removePhoto}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+                {photoError ? (
+                  <p className="mt-2 text-xs text-red-600">{photoError}</p>
+                ) : null}
               </div>
 
               <div>
@@ -1692,6 +1856,46 @@ export default function OrdersPage() {
                   rows={3}
                   className="w-full resize-y rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
                 />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm text-neutral-500">
+                  {t.parcelPhoto}
+                </label>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={creating}
+                  aria-label={t.parcelPhoto}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    if (!file) {
+                      onCreateParcelPhotoChange(null);
+                      return;
+                    }
+                    const validationError = validateParcelPhotoFile(file);
+                    if (validationError) {
+                      setCreateError(validationError);
+                      e.target.value = "";
+                      onCreateParcelPhotoChange(null);
+                      return;
+                    }
+                    setCreateError("");
+                    onCreateParcelPhotoChange(file);
+                  }}
+                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none file:mr-3 file:rounded-lg file:border-0 file:bg-orange-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-orange-700 focus:border-orange-400"
+                />
+                <p className="mt-1 text-xs text-neutral-500">
+                  {t.parcelPhotoHint}
+                </p>
+                {createParcelPreview ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={createParcelPreview}
+                    alt={t.parcelPhoto}
+                    className="mt-3 max-h-40 rounded-xl border border-neutral-200 object-cover"
+                  />
+                ) : null}
               </div>
 
               <div>

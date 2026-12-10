@@ -151,6 +151,7 @@ export type ApiOrder = {
   royal_payment_status?: string;
   royal_receive_amount?: string;
   note: string;
+  parcel_photo?: string | null;
   created_at: string;
   updated_at: string;
   payments?: ApiPayment[];
@@ -201,6 +202,7 @@ export type OrderRow = {
   status: OrderStatusLabel;
   apiStatus: ApiOrderStatus;
   note: string;
+  parcelPhoto: string | null;
   cashPaidAt: string;
   cashPaidAmount: number;
   royalAmount: number;
@@ -279,6 +281,7 @@ export function mapOrder(order: ApiOrder): OrderRow {
     status: mapOrderStatus(order.status),
     apiStatus: order.status,
     note: order.note?.trim() || "",
+    parcelPhoto: order.parcel_photo?.trim() || null,
     cashPaidAt: order.cash_paid_at
       ? formatDisplayDate(`${order.cash_paid_at}T00:00:00`)
       : "—",

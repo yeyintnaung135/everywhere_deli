@@ -16,6 +16,9 @@ front/coverage/
 .env.*
 !.env.example
 
+# Media uploads
+back/media/
+
 # Docker
 mysql_data/
 

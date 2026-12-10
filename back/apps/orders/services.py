@@ -456,3 +456,23 @@ def change_order_status(order, status):
     order = Order.objects.select_for_update().get(pk=order.pk)
     apply_status_transition(order, status)
     return get_order(order.id)
+
+
+@transaction.atomic
+def set_order_parcel_photo(order, photo):
+    order = Order.objects.select_for_update().get(pk=order.pk)
+    if order.parcel_photo:
+        order.parcel_photo.delete(save=False)
+    order.parcel_photo = photo
+    order.save(update_fields=["parcel_photo", "updated_at"])
+    return get_order(order.id)
+
+
+@transaction.atomic
+def clear_order_parcel_photo(order):
+    order = Order.objects.select_for_update().get(pk=order.pk)
+    if order.parcel_photo:
+        order.parcel_photo.delete(save=False)
+    order.parcel_photo = None
+    order.save(update_fields=["parcel_photo", "updated_at"])
+    return get_order(order.id)

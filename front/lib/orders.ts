@@ -79,6 +79,56 @@ export async function updateOrderStatus(
   return mapOrder(data);
 }
 
+const ALLOWED_PARCEL_PHOTO_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+const ALLOWED_PARCEL_PHOTO_EXTENSIONS = new Set([
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".webp",
+]);
+
+export const MAX_PARCEL_PHOTO_BYTES = 5 * 1024 * 1024;
+
+export function isAllowedParcelPhoto(file: File): boolean {
+  const name = file.name.toLowerCase();
+  const extension = name.includes(".")
+    ? name.slice(name.lastIndexOf("."))
+    : "";
+  const typeOk = ALLOWED_PARCEL_PHOTO_TYPES.has(file.type);
+  const extensionOk = ALLOWED_PARCEL_PHOTO_EXTENSIONS.has(extension);
+  return typeOk && extensionOk && file.size <= MAX_PARCEL_PHOTO_BYTES;
+}
+
+export async function uploadOrderParcelPhoto(
+  orderId: number,
+  file: File,
+): Promise<OrderRow> {
+  const form = new FormData();
+  form.append("parcel_photo", file);
+
+  const { data } = await api<ApiOrder>(`/orders/${orderId}/parcel-photo/`, {
+    method: "POST",
+    body: form,
+  });
+
+  return mapOrder(data);
+}
+
+export async function deleteOrderParcelPhoto(
+  orderId: number,
+): Promise<OrderRow> {
+  const { data } = await api<ApiOrder>(`/orders/${orderId}/parcel-photo/`, {
+    method: "DELETE",
+  });
+
+  return mapOrder(data);
+}
+
 function buildOrdersQuery(params: ListOrdersParams): string {
   const query = new URLSearchParams();
 

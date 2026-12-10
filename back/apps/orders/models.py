@@ -146,6 +146,13 @@ class Order(models.Model):
 
     note = models.TextField(blank=True)
 
+    parcel_photo = models.ImageField(
+        upload_to="orders/parcels/",
+        blank=True,
+        null=True,
+        help_text="Optional parcel photo (JPEG, PNG, or WebP).",
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
