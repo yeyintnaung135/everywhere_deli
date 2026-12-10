@@ -5,7 +5,9 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.common.exceptions import ConflictError
+from apps.common.validators import clean_phone, clean_plain_text
 from apps.customers.models import Customer
+from apps.customers.services import create_customer
 from apps.orders.models import (
     FulfillmentChannel,
     Order,
@@ -97,6 +99,33 @@ def _customer_instance(customer):
     if instance is None:
         raise ValidationError({"customer": ["Customer not found."]})
     return instance
+
+
+def resolve_order_customer(
+    *,
+    customer=None,
+    receiver_name="",
+    receiver_phone="",
+):
+    """Accept an existing customer id/instance, or typed receiver name + phone."""
+    if customer is not None:
+        return _customer_instance(customer)
+
+    name = clean_plain_text(receiver_name, max_length=150, required=True)
+    phone = clean_phone(receiver_phone, max_length=30, required=True)
+
+    existing = Customer.objects.filter(phone=phone).first()
+    if existing is not None:
+        if not existing.is_active:
+            raise ValidationError(
+                {"receiver_phone": ["Inactive receivers cannot be used for orders."]}
+            )
+        if name and existing.name != name:
+            existing.name = name
+            existing.save(update_fields=["name", "updated_at"])
+        return existing
+
+    return create_customer(name=name, phone=phone)
 
 
 def _shop_instance(shop):

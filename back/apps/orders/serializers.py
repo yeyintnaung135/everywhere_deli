@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from apps.common.validators import clean_plain_text
+from apps.common.validators import clean_phone, clean_plain_text
 from apps.customers.models import Customer
 from apps.orders.models import (
     FulfillmentChannel,
@@ -12,6 +12,7 @@ from apps.orders.models import (
     OrderStatus,
 )
 from apps.orders.selectors import PAYMENT_PAID, PAYMENT_PARTIAL, PAYMENT_UNPAID
+from apps.orders.services import resolve_order_customer
 from apps.payments.models import Payment
 from apps.products.models import Product
 from apps.shops.models import Shop
@@ -163,7 +164,23 @@ class OrderCreateSerializer(serializers.Serializer):
     )
     customer = serializers.PrimaryKeyRelatedField(
         queryset=Customer.objects.all(),
-        help_text="Receiver customer id.",
+        required=False,
+        allow_null=True,
+        help_text="Receiver customer id. Optional when receiver_name + receiver_phone are sent.",
+    )
+    receiver_name = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=150,
+        help_text="Typed receiver name. Used with receiver_phone when customer id is omitted.",
+    )
+    receiver_phone = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=30,
+        help_text="Typed receiver phone. Used with receiver_name when customer id is omitted.",
     )
     pickup_date = serializers.DateField(
         required=False,
@@ -265,6 +282,33 @@ class OrderCreateSerializer(serializers.Serializer):
 
     def validate_note(self, value):
         return clean_plain_text(value, max_length=2000, required=False, allow_newlines=True)
+
+    def validate_receiver_name(self, value):
+        return clean_plain_text(value, max_length=150, required=False)
+
+    def validate_receiver_phone(self, value):
+        return clean_phone(value, max_length=30, required=False)
+
+    def validate(self, attrs):
+        customer = attrs.get("customer")
+        receiver_name = attrs.pop("receiver_name", "") or ""
+        receiver_phone = attrs.pop("receiver_phone", "") or ""
+
+        if customer is None and not (receiver_name and receiver_phone):
+            raise serializers.ValidationError(
+                {
+                    "customer": [
+                        "Provide a customer id, or receiver_name and receiver_phone."
+                    ]
+                }
+            )
+
+        attrs["customer"] = resolve_order_customer(
+            customer=customer,
+            receiver_name=receiver_name,
+            receiver_phone=receiver_phone,
+        )
+        return attrs
 
 
 class OrderUpdateSerializer(serializers.Serializer):

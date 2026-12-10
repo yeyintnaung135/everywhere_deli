@@ -27,7 +27,9 @@ export type ListOrdersResult = {
 
 export type CreateOrderInput = {
   shop: number;
-  customer: number;
+  customer?: number;
+  receiver_name?: string;
+  receiver_phone?: string;
   pickup_date?: string;
   original_amount?: string;
   delivery_fee?: string;
@@ -109,8 +111,21 @@ export async function createOrder(
 ): Promise<OrderRow> {
   const payload: Record<string, unknown> = {
     shop: input.shop,
-    customer: input.customer,
   };
+
+  if (input.customer != null) {
+    payload.customer = input.customer;
+  }
+
+  const receiverName = input.receiver_name?.trim();
+  if (receiverName) {
+    payload.receiver_name = receiverName;
+  }
+
+  const receiverPhone = input.receiver_phone?.trim();
+  if (receiverPhone) {
+    payload.receiver_phone = receiverPhone;
+  }
 
   if (input.pickup_date) {
     payload.pickup_date = input.pickup_date;

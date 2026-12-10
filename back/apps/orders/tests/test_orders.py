@@ -150,6 +150,49 @@ class OrderAPITests(TestCase):
         )
         self.assertEqual(missing_customer.status_code, 400)
 
+    def test_create_courier_job_with_typed_receiver(self):
+        self._auth("staff_user")
+        response = self.client.post(
+            "/api/v1/orders/",
+            {
+                "shop": self.shop.id,
+                "receiver_name": "မောင်မောင်",
+                "receiver_phone": "09998887766",
+                "original_amount": "10000.00",
+                "delivery_fee": "2000.00",
+                "payment_type": "cash_paid",
+                "fulfillment_channel": "delivery",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        data = response.data["data"]
+        self.assertEqual(data["customer"]["name"], "မောင်မောင်")
+        self.assertEqual(data["customer"]["phone"], "09998887766")
+        self.assertTrue(
+            Customer.objects.filter(phone="09998887766", name="မောင်မောင်").exists()
+        )
+
+    def test_create_typed_receiver_reuses_existing_phone(self):
+        self._auth("staff_user")
+        response = self.client.post(
+            "/api/v1/orders/",
+            {
+                "shop": self.shop.id,
+                "receiver_name": "Updated Name",
+                "receiver_phone": self.customer.phone,
+                "original_amount": "1000.00",
+                "delivery_fee": "500.00",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        data = response.data["data"]
+        self.assertEqual(data["customer"]["id"], self.customer.id)
+        self.assertEqual(data["customer"]["name"], "Updated Name")
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.name, "Updated Name")
+
     def test_create_uses_explicit_total_amount(self):
         self._auth("staff_user")
         response = self._create_courier_job(

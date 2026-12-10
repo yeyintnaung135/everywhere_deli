@@ -12,7 +12,6 @@ import Sidebar from "@/components/Sidebar";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ApiError } from "@/lib/api";
-import { listCustomers } from "@/lib/customers";
 import {
   countOrders,
   createOrder,
@@ -32,7 +31,6 @@ import type {
   ApiPayment,
   ApiPaymentMethod,
   ApiShop,
-  CustomerRow,
   OrderRow,
 } from "@/lib/types";
 import { mapOrder } from "@/lib/types";
@@ -104,7 +102,10 @@ const translations = {
     perPage: "per page",
     createTitle: "Create Delivery Job",
     selectShop: "Select shop",
-    selectCustomer: "Select receiver",
+    receiverName: "Receiver name",
+    receiverPhone: "Receiver phone",
+    receiverNamePlaceholder: "Type receiver name",
+    receiverPhonePlaceholder: "09xxxxxxxxx",
     cashPaid: "Cash Paid",
     deliChgsOnly: "Deli Chgs Only",
     packageOnly: "Package Only",
@@ -117,11 +118,11 @@ const translations = {
     save: "Create Job",
     cancel: "Cancel",
     shopRequired: "Shop is required.",
-    customerRequired: "Receiver is required.",
+    customerRequired: "Receiver name is required.",
+    phoneRequired: "Receiver phone is required.",
     creating: "Saving…",
     loading: "Loading…",
     noShops: "No shops available.",
-    noCustomers: "No receivers available.",
     noNote: "No note",
     paidAmount: "Paid",
     remaining: "Remaining",
@@ -197,7 +198,10 @@ const translations = {
     perPage: "ခု / စာမျက်နှာ",
     createTitle: "ပို့ဆောင်မှုအလုပ်အသစ်",
     selectShop: "ဆိုင်ရွေးရန်",
-    selectCustomer: "လက်ခံသူရွေးရန်",
+    receiverName: "လက်ခံသူအမည်",
+    receiverPhone: "လက်ခံသူဖုန်း",
+    receiverNamePlaceholder: "လက်ခံသူအမည် ရိုက်ထည့်ရန်",
+    receiverPhonePlaceholder: "09xxxxxxxxx",
     cashPaid: "Cash Paid",
     deliChgsOnly: "Deli Chgs Only",
     packageOnly: "Package Only",
@@ -210,11 +214,11 @@ const translations = {
     save: "အလုပ်ဖန်တီးရန်",
     cancel: "ပယ်ဖျက်ရန်",
     shopRequired: "ဆိုင်လိုအပ်သည်။",
-    customerRequired: "လက်ခံသူလိုအပ်သည်။",
+    customerRequired: "လက်ခံသူအမည်လိုအပ်သည်။",
+    phoneRequired: "လက်ခံသူဖုန်းလိုအပ်သည်။",
     creating: "သိမ်းနေသည်…",
     loading: "ဖွင့်နေသည်…",
     noShops: "ဆိုင်မရှိပါ။",
-    noCustomers: "လက်ခံသူမရှိပါ။",
     noNote: "မှတ်ချက်မရှိပါ",
     paidAmount: "ပေးပြီး",
     remaining: "ကျန်ငွေ",
@@ -323,9 +327,9 @@ export default function OrdersPage() {
   const [savingSettlement, setSavingSettlement] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [shopOptions, setShopOptions] = useState<ApiShop[]>([]);
-  const [customerOptions, setCustomerOptions] = useState<CustomerRow[]>([]);
   const [createShopId, setCreateShopId] = useState("");
-  const [createCustomerId, setCreateCustomerId] = useState("");
+  const [createReceiverName, setCreateReceiverName] = useState("");
+  const [createReceiverPhone, setCreateReceiverPhone] = useState("");
   const [createPickupDate, setCreatePickupDate] = useState("");
   const [createOriginalAmount, setCreateOriginalAmount] = useState("");
   const [createDeliveryFee, setCreateDeliveryFee] = useState("");
@@ -650,7 +654,8 @@ export default function OrdersPage() {
 
   function resetCreateForm() {
     setCreateShopId("");
-    setCreateCustomerId("");
+    setCreateReceiverName("");
+    setCreateReceiverPhone("");
     setCreatePickupDate(todayInputValue());
     setCreateOriginalAmount("");
     setCreateDeliveryFee("");
@@ -666,13 +671,13 @@ export default function OrdersPage() {
     setLoadingOptions(true);
 
     try {
-      const [shopsResult, customersResult] = await Promise.all([
-        listShops({ page: 1, pageSize: 100, isActive: true }),
-        listCustomers({ page: 1, pageSize: 100, isActive: true }),
-      ]);
+      const shopsResult = await listShops({
+        page: 1,
+        pageSize: 100,
+        isActive: true,
+      });
 
       setShopOptions(shopsResult.shops);
-      setCustomerOptions(customersResult.customers);
     } catch (err) {
       setCreateError(getErrorMessage(err));
     } finally {
@@ -697,8 +702,13 @@ export default function OrdersPage() {
       return;
     }
 
-    if (!createCustomerId) {
+    if (!createReceiverName.trim()) {
       setCreateError(t.customerRequired);
+      return;
+    }
+
+    if (!createReceiverPhone.trim()) {
+      setCreateError(t.phoneRequired);
       return;
     }
 
@@ -708,7 +718,8 @@ export default function OrdersPage() {
     try {
       await createOrder({
         shop: Number(createShopId),
-        customer: Number(createCustomerId),
+        receiver_name: createReceiverName,
+        receiver_phone: createReceiverPhone,
         pickup_date: createPickupDate || undefined,
         original_amount: createOriginalAmount || "0",
         delivery_fee: createDeliveryFee || "0",
@@ -1514,26 +1525,29 @@ export default function OrdersPage() {
 
               <div>
                 <label className="mb-1 block text-sm text-neutral-500">
-                  {t.customer}
+                  {t.receiverName}
                 </label>
-                <select
-                  value={createCustomerId}
-                  onChange={(e) => setCreateCustomerId(e.target.value)}
-                  disabled={creating || loadingOptions}
-                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
-                >
-                  <option value="">{t.selectCustomer}</option>
-                  {customerOptions.map((customer) => (
-                    <option key={customer.id} value={customer.id}>
-                      {customer.name} ({customer.phone})
-                    </option>
-                  ))}
-                </select>
-                {!loadingOptions && customerOptions.length === 0 ? (
-                  <p className="mt-1 text-xs text-neutral-500">
-                    {t.noCustomers}
-                  </p>
-                ) : null}
+                <input
+                  value={createReceiverName}
+                  onChange={(e) => setCreateReceiverName(e.target.value)}
+                  disabled={creating}
+                  placeholder={t.receiverNamePlaceholder}
+                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm text-neutral-500">
+                  {t.receiverPhone}
+                </label>
+                <input
+                  value={createReceiverPhone}
+                  onChange={(e) => setCreateReceiverPhone(e.target.value)}
+                  disabled={creating}
+                  placeholder={t.receiverPhonePlaceholder}
+                  inputMode="tel"
+                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                />
               </div>
 
               <div>
