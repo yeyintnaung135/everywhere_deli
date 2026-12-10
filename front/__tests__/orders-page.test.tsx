@@ -357,6 +357,7 @@ describe("OrdersPage", () => {
     expect(await screen.findByText("ORD-1024")).toBeInTheDocument();
     expect(screen.getByText("Aung Aung")).toBeInTheDocument();
     expect(screen.getByText("09 123456789")).toBeInTheDocument();
+    expect(screen.getByText("09 111")).toBeInTheDocument();
     expect(screen.getByText("Sanchaung")).toBeInTheDocument();
     expect(screen.getAllByText("Ezee Hub").length).toBeGreaterThan(0);
     expect(screen.queryByText("ORD-1029")).not.toBeInTheDocument();

@@ -1231,11 +1231,28 @@ export default function OrdersPage() {
                       </td>
 
                       <td className="whitespace-nowrap px-5 py-5 font-medium text-neutral-700">
-                        {order.phone}
+                        <div className="flex flex-col gap-0.5">
+                          <span>{order.phone}</span>
+                          {order.phone2 !== "—" ? (
+                            <span className="text-neutral-500">{order.phone2}</span>
+                          ) : null}
+                        </div>
                       </td>
 
                       <td className="max-w-[220px] px-5 py-5 font-medium text-neutral-700">
-                        <span className="line-clamp-2">{order.address}</span>
+                        <span className="group relative block max-w-full">
+                          <span className="line-clamp-2 cursor-default">
+                            {order.address}
+                          </span>
+                          {order.address !== "—" ? (
+                            <span
+                              role="tooltip"
+                              className="pointer-events-none absolute bottom-full left-0 z-20 mb-2 hidden w-max max-w-[280px] rounded-lg border border-orange-400 bg-white px-3 py-2 text-xs font-medium leading-relaxed text-neutral-800 shadow-[0_8px_24px_rgba(249,115,22,0.18)] group-hover:block"
+                            >
+                              {order.address}
+                            </span>
+                          ) : null}
+                        </span>
                       </td>
 
                       <td className="whitespace-nowrap px-5 py-5 font-medium text-neutral-700">
