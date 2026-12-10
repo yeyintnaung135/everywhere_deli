@@ -103,9 +103,13 @@ const translations = {
     createTitle: "Create Delivery Job",
     selectShop: "Select shop",
     receiverName: "Receiver name",
-    receiverPhone: "Receiver phone",
+    receiverPhone: "Receiver phone 1",
+    receiverPhone2: "Receiver phone 2",
+    receiverAddress: "Address",
     receiverNamePlaceholder: "Type receiver name",
     receiverPhonePlaceholder: "09xxxxxxxxx",
+    receiverPhone2Placeholder: "Optional",
+    receiverAddressPlaceholder: "Optional address",
     cashPaid: "Cash Paid",
     deliChgsOnly: "Deli Chgs Only",
     packageOnly: "Package Only",
@@ -199,9 +203,13 @@ const translations = {
     createTitle: "ပို့ဆောင်မှုအလုပ်အသစ်",
     selectShop: "ဆိုင်ရွေးရန်",
     receiverName: "လက်ခံသူအမည်",
-    receiverPhone: "လက်ခံသူဖုန်း",
+    receiverPhone: "လက်ခံသူဖုန်း ၁",
+    receiverPhone2: "လက်ခံသူဖုန်း ၂",
+    receiverAddress: "လိပ်စာ",
     receiverNamePlaceholder: "လက်ခံသူအမည် ရိုက်ထည့်ရန်",
     receiverPhonePlaceholder: "09xxxxxxxxx",
+    receiverPhone2Placeholder: "မဖြစ်မနေမဟုတ်",
+    receiverAddressPlaceholder: "လိပ်စာ (မဖြစ်မနေမဟုတ်)",
     cashPaid: "Cash Paid",
     deliChgsOnly: "Deli Chgs Only",
     packageOnly: "Package Only",
@@ -330,6 +338,8 @@ export default function OrdersPage() {
   const [createShopId, setCreateShopId] = useState("");
   const [createReceiverName, setCreateReceiverName] = useState("");
   const [createReceiverPhone, setCreateReceiverPhone] = useState("");
+  const [createReceiverPhone2, setCreateReceiverPhone2] = useState("");
+  const [createReceiverAddress, setCreateReceiverAddress] = useState("");
   const [createPickupDate, setCreatePickupDate] = useState("");
   const [createOriginalAmount, setCreateOriginalAmount] = useState("");
   const [createDeliveryFee, setCreateDeliveryFee] = useState("");
@@ -656,6 +666,8 @@ export default function OrdersPage() {
     setCreateShopId("");
     setCreateReceiverName("");
     setCreateReceiverPhone("");
+    setCreateReceiverPhone2("");
+    setCreateReceiverAddress("");
     setCreatePickupDate(todayInputValue());
     setCreateOriginalAmount("");
     setCreateDeliveryFee("");
@@ -720,6 +732,8 @@ export default function OrdersPage() {
         shop: Number(createShopId),
         receiver_name: createReceiverName,
         receiver_phone: createReceiverPhone,
+        receiver_phone2: createReceiverPhone2 || undefined,
+        receiver_address: createReceiverAddress || undefined,
         pickup_date: createPickupDate || undefined,
         original_amount: createOriginalAmount || "0",
         delivery_fee: createDeliveryFee || "0",
@@ -1256,7 +1270,7 @@ export default function OrdersPage() {
                           onChange={(e) => setPayAmount(e.target.value)}
                           disabled={paying}
                           inputMode="decimal"
-                          className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                          className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 outline-none focus:border-orange-400"
                         />
                       </div>
                       <div>
@@ -1269,7 +1283,7 @@ export default function OrdersPage() {
                             setPayMethod(e.target.value as ApiPaymentMethod)
                           }
                           disabled={paying}
-                          className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-orange-400"
+                          className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 outline-none focus:border-orange-400"
                         >
                           <option value="cash">{t.cash}</option>
                           <option value="kpay">{t.kpay}</option>
@@ -1285,7 +1299,7 @@ export default function OrdersPage() {
                         value={payReference}
                         onChange={(e) => setPayReference(e.target.value)}
                         disabled={paying}
-                        className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                        className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 outline-none focus:border-orange-400"
                       />
                     </div>
                     <div>
@@ -1296,7 +1310,7 @@ export default function OrdersPage() {
                         value={payNote}
                         onChange={(e) => setPayNote(e.target.value)}
                         disabled={paying}
-                        className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                        className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 outline-none focus:border-orange-400"
                       />
                     </div>
                     {payError ? (
@@ -1349,7 +1363,7 @@ export default function OrdersPage() {
                           value={settleCashPaidAt}
                           onChange={(e) => setSettleCashPaidAt(e.target.value)}
                           disabled={savingSettlement}
-                          className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                          className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 outline-none focus:border-orange-400"
                         />
                       </div>
                       <div>
@@ -1364,7 +1378,7 @@ export default function OrdersPage() {
                           disabled={savingSettlement}
                           inputMode="decimal"
                           placeholder="0"
-                          className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                          className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 outline-none focus:border-orange-400"
                         />
                       </div>
                     </div>
@@ -1393,7 +1407,7 @@ export default function OrdersPage() {
                             disabled={savingSettlement}
                             inputMode="decimal"
                             placeholder="0"
-                            className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                            className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 outline-none focus:border-orange-400"
                           />
                         </div>
                         <div>
@@ -1407,7 +1421,7 @@ export default function OrdersPage() {
                               setSettleRoyalReceiveDate(e.target.value)
                             }
                             disabled={savingSettlement}
-                            className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                            className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 outline-none focus:border-orange-400"
                           />
                         </div>
                         <div>
@@ -1420,7 +1434,7 @@ export default function OrdersPage() {
                               setSettleRoyalPayStatus(e.target.value)
                             }
                             disabled={savingSettlement}
-                            className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                            className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 outline-none focus:border-orange-400"
                           />
                         </div>
                         <div>
@@ -1435,7 +1449,7 @@ export default function OrdersPage() {
                             disabled={savingSettlement}
                             inputMode="decimal"
                             placeholder="0"
-                            className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                            className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 outline-none focus:border-orange-400"
                           />
                         </div>
                       </div>
@@ -1547,6 +1561,34 @@ export default function OrdersPage() {
                   placeholder={t.receiverPhonePlaceholder}
                   inputMode="tel"
                   className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm text-neutral-500">
+                  {t.receiverPhone2}
+                </label>
+                <input
+                  value={createReceiverPhone2}
+                  onChange={(e) => setCreateReceiverPhone2(e.target.value)}
+                  disabled={creating}
+                  placeholder={t.receiverPhone2Placeholder}
+                  inputMode="tel"
+                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm text-neutral-500">
+                  {t.receiverAddress}
+                </label>
+                <textarea
+                  value={createReceiverAddress}
+                  onChange={(e) => setCreateReceiverAddress(e.target.value)}
+                  disabled={creating}
+                  placeholder={t.receiverAddressPlaceholder}
+                  rows={3}
+                  className="w-full resize-y rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
                 />
               </div>
 

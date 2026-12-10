@@ -30,6 +30,8 @@ export type CreateOrderInput = {
   customer?: number;
   receiver_name?: string;
   receiver_phone?: string;
+  receiver_phone2?: string;
+  receiver_address?: string;
   pickup_date?: string;
   original_amount?: string;
   delivery_fee?: string;
@@ -125,6 +127,16 @@ export async function createOrder(
   const receiverPhone = input.receiver_phone?.trim();
   if (receiverPhone) {
     payload.receiver_phone = receiverPhone;
+  }
+
+  const receiverPhone2 = input.receiver_phone2?.trim();
+  if (receiverPhone2) {
+    payload.receiver_phone2 = receiverPhone2;
+  }
+
+  const receiverAddress = input.receiver_address?.trim();
+  if (receiverAddress) {
+    payload.receiver_address = receiverAddress;
   }
 
   if (input.pickup_date) {

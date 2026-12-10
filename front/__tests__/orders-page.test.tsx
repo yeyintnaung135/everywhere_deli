@@ -502,7 +502,7 @@ describe("OrdersPage", () => {
     });
   });
 
-  it("creates a courier job without products", async () => {
+  it("creates a courier job via typed receiver inputs", async () => {
     const user = userEvent.setup();
 
     renderWithLanguage(<OrdersPage />);
@@ -526,6 +526,14 @@ describe("OrdersPage", () => {
       within(dialog).getByPlaceholderText("09xxxxxxxxx"),
       "09998887766",
     );
+    await user.type(
+      within(dialog).getByPlaceholderText("မဖြစ်မနေမဟုတ်"),
+      "09991112233",
+    );
+    await user.type(
+      within(dialog).getByPlaceholderText("လိပ်စာ (မဖြစ်မနေမဟုတ်)"),
+      "စမ်းချောင်း",
+    );
 
     const amountInputs = within(dialog).getAllByPlaceholderText("0");
     await user.type(amountInputs[0], "40800");
@@ -541,6 +549,8 @@ describe("OrdersPage", () => {
           shop: 1,
           receiver_name: "မောင်မောင်",
           receiver_phone: "09998887766",
+          receiver_phone2: "09991112233",
+          receiver_address: "စမ်းချောင်း",
           original_amount: "40800",
           delivery_fee: "4500",
           payment_type: "cash_paid",
