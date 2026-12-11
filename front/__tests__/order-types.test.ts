@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { parseUiStatusFromQuery } from "@/lib/orders";
 import { mapOrder, type ApiOrder } from "@/lib/types";
 
 const sampleOrder: ApiOrder = {
@@ -20,6 +21,7 @@ const sampleOrder: ApiOrder = {
     is_active: true,
   },
   pickup_date: "2026-11-02",
+  delivery_date: null,
   status: "pending",
   payment_type: "deli_chgs_only",
   fulfillment_channel: "royal",
@@ -44,11 +46,13 @@ describe("mapOrder courier fields", () => {
     expect(row.id).toBe("ED-1001");
     expect(row.dbId).toBe(10);
     expect(row.shop).toBe("Ezee Hub");
+    expect(row.shopIsActive).toBe(true);
     expect(row.customer).toBe("Aung Aung");
     expect(row.phone).toBe("09111111111");
     expect(row.phone2).toBe("09222222222");
     expect(row.address).toBe("Sanchaung");
     expect(row.pickupDate).toContain("2026");
+    expect(row.deliveryDate).toBe("—");
     expect(row.originalAmount).toBe(40800);
     expect(row.deliveryFee).toBe(4500);
     expect(row.amount).toBe(45300);
@@ -85,13 +89,32 @@ describe("mapOrder courier fields", () => {
         address: "  ",
       },
       pickup_date: null,
+      delivery_date: "2026-11-05",
       note: "   ",
     });
 
     expect(row.shop).toBe("—");
+    expect(row.shopIsActive).toBe(true);
     expect(row.phone2).toBe("—");
     expect(row.address).toBe("—");
     expect(row.pickupDate).toBe("—");
+    expect(row.deliveryDate).toContain("2026");
     expect(row.note).toBe("");
+  });
+});
+
+describe("parseUiStatusFromQuery", () => {
+  it("accepts allowlisted status labels", () => {
+    expect(parseUiStatusFromQuery("Pending")).toBe("Pending");
+    expect(parseUiStatusFromQuery("cancelled")).toBe("Cancelled");
+    expect(parseUiStatusFromQuery(null)).toBe("All");
+  });
+
+  it("rejects SQL injection and other unsafe payloads", () => {
+    expect(parseUiStatusFromQuery("' OR 1=1--")).toBe("All");
+    expect(parseUiStatusFromQuery("pending; DROP TABLE orders;--")).toBe("All");
+    expect(parseUiStatusFromQuery("<script>alert(1)</script>")).toBe("All");
+    expect(parseUiStatusFromQuery("not-a-status")).toBe("All");
+    expect(parseUiStatusFromQuery("x".repeat(40))).toBe("All");
   });
 });

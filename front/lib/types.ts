@@ -132,6 +132,7 @@ export type ApiOrder = {
   shop: ApiOrderShop | null;
   customer: ApiOrderCustomer;
   pickup_date: string | null;
+  delivery_date: string | null;
   status: ApiOrderStatus;
   payment_type: ApiOrderPaymentType;
   fulfillment_channel: ApiFulfillmentChannel;
@@ -185,11 +186,13 @@ export type OrderRow = {
   id: string;
   dbId: number;
   shop: string;
+  shopIsActive: boolean;
   customer: string;
   phone: string;
   phone2: string;
   address: string;
   pickupDate: string;
+  deliveryDate: string;
   date: string;
   originalAmount: number;
   deliveryFee: number;
@@ -262,12 +265,16 @@ export function mapOrder(order: ApiOrder): OrderRow {
     id: order.order_number,
     dbId: order.id,
     shop: order.shop?.name ?? "—",
+    shopIsActive: order.shop?.is_active ?? true,
     customer: order.customer?.name ?? "—",
     phone: order.customer?.phone ?? "—",
     phone2: order.customer?.phone2?.trim() || "—",
     address: order.customer?.address?.trim() || "—",
     pickupDate: order.pickup_date
       ? formatDisplayDate(`${order.pickup_date}T00:00:00`)
+      : "—",
+    deliveryDate: order.delivery_date
+      ? formatDisplayDate(`${order.delivery_date}T00:00:00`)
       : "—",
     date: formatDisplayDate(order.created_at),
     originalAmount: Number(order.original_amount) || 0,

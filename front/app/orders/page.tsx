@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -8,6 +9,7 @@ import {
   type FormEvent,
 } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
@@ -22,15 +24,13 @@ import {
   isAllowedParcelPhoto,
   listOrders,
   MAX_PARCEL_PHOTO_BYTES,
+  parseUiStatusFromQuery,
   uiStatusToApi,
   updateOrder,
   updateOrderStatus,
   uploadOrderParcelPhoto,
 } from "@/lib/orders";
-import {
-  createOrderPayment,
-  listOrderPayments,
-} from "@/lib/payments";
+import { createOrderPayment, listOrderPayments } from "@/lib/payments";
 import { listShops } from "@/lib/shops";
 import type {
   ApiFulfillmentChannel,
@@ -79,6 +79,8 @@ const translations = {
     shop: "Shop",
     customer: "Receiver",
     pickupDate: "Pickup",
+    deliveryDate: "Delivery Date",
+    deliveryDateRequired: "Delivery date is required when channel is Delivery.",
     date: "Created",
     original: "Original Amt",
     deliveryFee: "Deli Fee",
@@ -108,8 +110,7 @@ const translations = {
     delete: "Delete",
     deleting: "Deleting…",
     deleteConfirmTitle: "Cancel job?",
-    deleteConfirm:
-      "This job will be marked as Cancelled and kept in history.",
+    deleteConfirm: "This job will be marked as Cancelled and kept in history.",
     deleteConfirmYes: "Yes, cancel job",
     deleteConfirmNo: "Keep job",
     showing: "Showing",
@@ -176,7 +177,8 @@ const translations = {
     updatingStatus: "Updating…",
     parcelPhoto: "Parcel photo",
     parcelPhotoHint: "JPEG, PNG, or WebP. Max 5MB.",
-    parcelPhotoRequiredType: "Only photo files are allowed (JPEG, PNG, or WebP).",
+    parcelPhotoRequiredType:
+      "Only photo files are allowed (JPEG, PNG, or WebP).",
     parcelPhotoTooLarge: "Parcel photo must be 5MB or smaller.",
     choosePhoto: "Choose photo",
     replacePhoto: "Replace photo",
@@ -186,6 +188,8 @@ const translations = {
     editJob: "Job details",
     saveJob: "Save job",
     savingJob: "Saving…",
+    inactiveShopLocked:
+      "This shop is inactive. Restore the shop before updating this job.",
   },
   my: {
     title: "အော်ဒါများ",
@@ -202,6 +206,8 @@ const translations = {
     shop: "ဆိုင်",
     customer: "လက်ခံသူ",
     pickupDate: "ကောက်ယူရက်",
+    deliveryDate: "ပို့ဆောင်ရက်",
+    deliveryDateRequired: "Channel က Delivery ဖြစ်ရင် ပို့ဆောင်ရက် လိုအပ်သည်။",
     date: "ဖန်တီးရက်",
     original: "မူရင်းငွေ",
     deliveryFee: "ပို့ဆောင်ခ",
@@ -308,6 +314,8 @@ const translations = {
     editJob: "အလုပ်အချက်အလက်",
     saveJob: "အလုပ်သိမ်းရန်",
     savingJob: "သိမ်းနေသည်…",
+    inactiveShopLocked:
+      "ဤဆိုင်ကို ပိတ်ထားသည်။ အလုပ်ပြင်ရန် ဆိုင်ကို အရင် ပြန်ဖွင့်ပါ။",
   },
 };
 
@@ -357,8 +365,23 @@ function todayInputValue() {
 }
 
 export default function OrdersPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen w-full items-center justify-center bg-[#f8f9fb] text-sm text-neutral-500">
+          Loading…
+        </div>
+      }
+    >
+      <OrdersPageContent />
+    </Suspense>
+  );
+}
+
+function OrdersPageContent() {
   const { language } = useLanguage();
   const { canWrite, user } = useAuth();
+  const searchParams = useSearchParams();
   const canEditOrder = user?.role === "admin";
   const t = translations[language];
 
@@ -368,10 +391,14 @@ export default function OrdersPage() {
   const [pendingCount, setPendingCount] = useState(0);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("All");
+  const [status, setStatus] = useState(() =>
+    parseUiStatusFromQuery(searchParams.get("status")),
+  );
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
   const [selectedOrder, setSelectedOrder] = useState<OrderRow | null>(null);
+  const canMutateSelectedOrder =
+    canEditOrder && Boolean(selectedOrder?.shopIsActive);
   const [orderPayments, setOrderPayments] = useState<ApiPayment[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
   const [showPayForm, setShowPayForm] = useState(false);
@@ -400,6 +427,7 @@ export default function OrdersPage() {
   const [createReceiverPhone2, setCreateReceiverPhone2] = useState("");
   const [createReceiverAddress, setCreateReceiverAddress] = useState("");
   const [createPickupDate, setCreatePickupDate] = useState("");
+  const [createDeliveryDate, setCreateDeliveryDate] = useState("");
   const [createOriginalAmount, setCreateOriginalAmount] = useState("");
   const [createDeliveryFee, setCreateDeliveryFee] = useState("");
   const [createPaymentType, setCreatePaymentType] =
@@ -420,6 +448,7 @@ export default function OrdersPage() {
   const [editReceiverPhone2, setEditReceiverPhone2] = useState("");
   const [editReceiverAddress, setEditReceiverAddress] = useState("");
   const [editPickupDate, setEditPickupDate] = useState("");
+  const [editDeliveryDate, setEditDeliveryDate] = useState("");
   const [editOriginalAmount, setEditOriginalAmount] = useState("");
   const [editDeliveryFee, setEditDeliveryFee] = useState("");
   const [editPaymentType, setEditPaymentType] =
@@ -443,6 +472,14 @@ export default function OrdersPage() {
     const fee = Number(createDeliveryFee) || 0;
     return original + fee;
   }, [createOriginalAmount, createDeliveryFee]);
+
+  const statusQuery = searchParams.get("status");
+
+  useEffect(() => {
+    const nextStatus = parseUiStatusFromQuery(statusQuery);
+    setStatus((current) => (current === nextStatus ? current : nextStatus));
+    setCurrentPage(1);
+  }, [statusQuery]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -660,6 +697,7 @@ export default function OrdersPage() {
       address?: string;
     };
     pickup_date: string | null;
+    delivery_date: string | null;
     original_amount: string;
     delivery_fee: string;
     payment_type?: ApiOrderPaymentType;
@@ -673,6 +711,7 @@ export default function OrdersPage() {
     setEditReceiverPhone2(detail.customer.phone2?.trim() || "");
     setEditReceiverAddress(detail.customer.address?.trim() || "");
     setEditPickupDate(detail.pickup_date ?? "");
+    setEditDeliveryDate(detail.delivery_date ?? "");
     setEditOriginalAmount(
       detail.original_amount && Number(detail.original_amount) !== 0
         ? String(Number(detail.original_amount))
@@ -715,7 +754,25 @@ export default function OrdersPage() {
       initSettlementFromOrder(detail);
       resetPayForm(row.remainingBalance);
       if (shopsResult) {
-        setShopOptions(shopsResult.shops);
+        const shops = [...shopsResult.shops];
+        // Keep the job's current shop visible even if it was soft-deleted.
+        const currentShop = detail.shop;
+        if (
+          currentShop &&
+          !shops.some((shop) => shop.id === currentShop.id)
+        ) {
+          shops.unshift({
+            id: currentShop.id,
+            name: currentShop.name,
+            phone: currentShop.phone,
+            address: "",
+            note: "",
+            is_active: currentShop.is_active,
+            created_at: "",
+            updated_at: "",
+          });
+        }
+        setShopOptions(shops);
       }
     } catch (err) {
       setPayError(getErrorMessage(err));
@@ -727,7 +784,7 @@ export default function OrdersPage() {
   async function handleSaveJobDetails(event: FormEvent) {
     event.preventDefault();
 
-    if (!selectedOrder || savingJob) {
+    if (!selectedOrder || savingJob || !selectedOrder.shopIsActive) {
       return;
     }
 
@@ -746,10 +803,12 @@ export default function OrdersPage() {
       return;
     }
 
-    if (
-      editStatus === "cancelled" &&
-      selectedOrder.apiStatus !== "cancelled"
-    ) {
+    if (editChannel === "delivery" && !editDeliveryDate) {
+      setEditJobError(t.deliveryDateRequired);
+      return;
+    }
+
+    if (editStatus === "cancelled" && selectedOrder.apiStatus !== "cancelled") {
       setCancelConfirmSource("save");
       setCancelConfirmOpen(true);
       return;
@@ -759,7 +818,7 @@ export default function OrdersPage() {
   }
 
   async function persistJobDetails() {
-    if (!selectedOrder || savingJob) {
+    if (!selectedOrder || savingJob || !selectedOrder.shopIsActive) {
       return;
     }
 
@@ -774,6 +833,8 @@ export default function OrdersPage() {
         receiver_phone2: editReceiverPhone2,
         receiver_address: editReceiverAddress,
         pickup_date: editPickupDate || null,
+        delivery_date:
+          editChannel === "delivery" ? editDeliveryDate || null : null,
         original_amount: editOriginalAmount || "0",
         delivery_fee: editDeliveryFee || "0",
         payment_type: editPaymentType,
@@ -841,7 +902,7 @@ export default function OrdersPage() {
   function handleDeleteOrder() {
     if (
       !selectedOrder ||
-      !canEditOrder ||
+      !canMutateSelectedOrder ||
       deleting ||
       selectedOrder.status === "Cancelled"
     ) {
@@ -861,7 +922,7 @@ export default function OrdersPage() {
   }
 
   async function confirmCancelJob() {
-    if (!selectedOrder || !cancelConfirmSource) {
+    if (!selectedOrder || !cancelConfirmSource || !selectedOrder.shopIsActive) {
       return;
     }
 
@@ -947,7 +1008,7 @@ export default function OrdersPage() {
   }
 
   async function persistStatusUpdate() {
-    if (!selectedOrder || updatingStatus) {
+    if (!selectedOrder || updatingStatus || !selectedOrder.shopIsActive) {
       return;
     }
 
@@ -1017,7 +1078,7 @@ export default function OrdersPage() {
   async function handleSaveSettlement(event: FormEvent) {
     event.preventDefault();
 
-    if (!selectedOrder) {
+    if (!selectedOrder || !selectedOrder.shopIsActive) {
       return;
     }
 
@@ -1049,6 +1110,7 @@ export default function OrdersPage() {
     setCreateReceiverPhone2("");
     setCreateReceiverAddress("");
     setCreatePickupDate(todayInputValue());
+    setCreateDeliveryDate(todayInputValue());
     setCreateOriginalAmount("");
     setCreateDeliveryFee("");
     setCreatePaymentType("cash_paid");
@@ -1131,6 +1193,11 @@ export default function OrdersPage() {
       return;
     }
 
+    if (createChannel === "delivery" && !createDeliveryDate) {
+      setCreateError(t.deliveryDateRequired);
+      return;
+    }
+
     if (createParcelPhoto) {
       const photoValidationError = validateParcelPhotoFile(createParcelPhoto);
       if (photoValidationError) {
@@ -1150,6 +1217,8 @@ export default function OrdersPage() {
         receiver_phone2: createReceiverPhone2 || undefined,
         receiver_address: createReceiverAddress || undefined,
         pickup_date: createPickupDate || undefined,
+        delivery_date:
+          createChannel === "delivery" ? createDeliveryDate || null : null,
         original_amount: createOriginalAmount || "0",
         delivery_fee: createDeliveryFee || "0",
         payment_type: createPaymentType,
@@ -1267,7 +1336,7 @@ export default function OrdersPage() {
                   <select
                     value={status}
                     onChange={(e) => {
-                      setStatus(e.target.value);
+                      setStatus(parseUiStatusFromQuery(e.target.value));
                       setCurrentPage(1);
                     }}
                     className="bg-transparent py-2.5 text-sm font-medium text-neutral-800 outline-none"
@@ -1355,7 +1424,9 @@ export default function OrdersPage() {
                         <div className="flex flex-col gap-0.5">
                           <span>{order.phone}</span>
                           {order.phone2 !== "—" ? (
-                            <span className="text-neutral-500">{order.phone2}</span>
+                            <span className="text-neutral-500">
+                              {order.phone2}
+                            </span>
                           ) : null}
                         </div>
                       </td>
@@ -1559,7 +1630,7 @@ export default function OrdersPage() {
             </div>
 
             <div className="space-y-4 text-sm">
-              {canEditOrder ? (
+              {canMutateSelectedOrder ? (
                 <form
                   className="space-y-4 border-b border-neutral-100 pb-4"
                   onSubmit={handleSaveJobDetails}
@@ -1567,7 +1638,9 @@ export default function OrdersPage() {
                   <p className="font-semibold text-neutral-950">{t.editJob}</p>
 
                   <div>
-                    <label className="mb-1 block text-neutral-500">{t.status}</label>
+                    <label className="mb-1 block text-neutral-500">
+                      {t.status}
+                    </label>
                     <select
                       value={editStatus}
                       disabled={savingJob || detailLoading}
@@ -1586,7 +1659,9 @@ export default function OrdersPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-neutral-500">{t.shop}</label>
+                    <label className="mb-1 block text-neutral-500">
+                      {t.shop}
+                    </label>
                     <select
                       value={editShopId}
                       disabled={savingJob || detailLoading}
@@ -1692,11 +1767,14 @@ export default function OrdersPage() {
                       </label>
                       <select
                         value={editChannel}
-                        onChange={(e) =>
-                          setEditChannel(
-                            e.target.value as ApiFulfillmentChannel,
-                          )
-                        }
+                        onChange={(e) => {
+                          const next = e.target
+                            .value as ApiFulfillmentChannel;
+                          setEditChannel(next);
+                          if (next === "delivery" && !editDeliveryDate) {
+                            setEditDeliveryDate(todayInputValue());
+                          }
+                        }}
                         disabled={savingJob || detailLoading}
                         className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
                       >
@@ -1711,6 +1789,22 @@ export default function OrdersPage() {
                       </select>
                     </div>
                   </div>
+
+                  {editChannel === "delivery" ? (
+                    <div>
+                      <label className="mb-1 block text-neutral-500">
+                        {t.deliveryDate}
+                      </label>
+                      <input
+                        type="date"
+                        value={editDeliveryDate}
+                        onChange={(e) => setEditDeliveryDate(e.target.value)}
+                        disabled={savingJob || detailLoading}
+                        required
+                        className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                      />
+                    </div>
+                  ) : null}
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
@@ -1753,7 +1847,9 @@ export default function OrdersPage() {
                   </p>
 
                   <div>
-                    <label className="mb-1 block text-neutral-500">{t.note}</label>
+                    <label className="mb-1 block text-neutral-500">
+                      {t.note}
+                    </label>
                     <textarea
                       value={editNote}
                       onChange={(e) => setEditNote(e.target.value)}
@@ -1777,6 +1873,11 @@ export default function OrdersPage() {
                 </form>
               ) : (
                 <>
+                  {canEditOrder && !selectedOrder.shopIsActive ? (
+                    <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                      {t.inactiveShopLocked}
+                    </p>
+                  ) : null}
                   <div>
                     <p className="mb-1 text-neutral-500">{t.shop}</p>
                     <p className="flex items-center gap-2 font-semibold text-neutral-900">
@@ -1824,6 +1925,16 @@ export default function OrdersPage() {
                     </p>
                   </div>
 
+                  {selectedOrder.channel === "delivery" ? (
+                    <div>
+                      <p className="mb-1 text-neutral-500">{t.deliveryDate}</p>
+                      <p className="flex items-center gap-2 font-semibold text-neutral-900">
+                        <CalendarDays size={15} />
+                        {selectedOrder.deliveryDate}
+                      </p>
+                    </div>
+                  ) : null}
+
                   <div>
                     <p className="mb-1 text-neutral-500">{t.channel}</p>
                     <p className="flex items-center gap-2 font-semibold text-neutral-900">
@@ -1848,7 +1959,9 @@ export default function OrdersPage() {
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-neutral-500">{t.deliveryFee}</p>
+                      <p className="text-xs text-neutral-500">
+                        {t.deliveryFee}
+                      </p>
                       <p className="mt-1 font-bold text-neutral-950">
                         {formatMoney(selectedOrder.deliveryFee)}
                       </p>
@@ -2064,7 +2177,7 @@ export default function OrdersPage() {
                 )}
               </div>
 
-              {canEditOrder && (
+              {canMutateSelectedOrder && (
                 <form
                   className="space-y-4 border-t border-neutral-100 pt-4"
                   onSubmit={handleSaveSettlement}
@@ -2210,7 +2323,8 @@ export default function OrdersPage() {
             ) : null}
 
             <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-              {canEditOrder && selectedOrder.status !== "Cancelled" ? (
+              {canMutateSelectedOrder &&
+              selectedOrder.status !== "Cancelled" ? (
                 <button
                   type="button"
                   onClick={() => void handleDeleteOrder()}
@@ -2231,9 +2345,7 @@ export default function OrdersPage() {
               <button
                 type="button"
                 onClick={closeOrderDetail}
-                disabled={
-                  paying || savingSettlement || deleting || savingJob
-                }
+                disabled={paying || savingSettlement || deleting || savingJob}
                 className="flex-1 rounded-xl bg-neutral-900 px-4 py-3 text-sm font-semibold text-white hover:bg-neutral-800 disabled:opacity-40"
               >
                 {t.close}
@@ -2462,9 +2574,13 @@ export default function OrdersPage() {
                   </label>
                   <select
                     value={createChannel}
-                    onChange={(e) =>
-                      setCreateChannel(e.target.value as ApiFulfillmentChannel)
-                    }
+                    onChange={(e) => {
+                      const next = e.target.value as ApiFulfillmentChannel;
+                      setCreateChannel(next);
+                      if (next === "delivery" && !createDeliveryDate) {
+                        setCreateDeliveryDate(todayInputValue());
+                      }
+                    }}
                     disabled={creating}
                     className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
                   >
@@ -2477,6 +2593,22 @@ export default function OrdersPage() {
                   </select>
                 </div>
               </div>
+
+              {createChannel === "delivery" ? (
+                <div>
+                  <label className="mb-1 block text-sm text-neutral-500">
+                    {t.deliveryDate}
+                  </label>
+                  <input
+                    type="date"
+                    value={createDeliveryDate}
+                    onChange={(e) => setCreateDeliveryDate(e.target.value)}
+                    disabled={creating}
+                    required
+                    className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  />
+                </div>
+              ) : null}
 
               <div>
                 <label className="mb-1 block text-sm text-neutral-500">

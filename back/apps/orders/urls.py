@@ -6,10 +6,12 @@ from apps.orders.views import (
     OrderListCreateView,
     OrderParcelPhotoView,
     OrderPaymentListCreateView,
+    OrderStatsView,
     OrderStatusView,
 )
 
 urlpatterns = [
+    path("orders/stats/", OrderStatsView.as_view(), name="order-stats"),
     path("orders/", OrderListCreateView.as_view(), name="order-list-create"),
     path("orders/<int:order_id>/", OrderDetailView.as_view(), name="order-detail"),
     path("orders/<int:order_id>/status/", OrderStatusView.as_view(), name="order-status"),

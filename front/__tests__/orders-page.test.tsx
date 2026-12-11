@@ -21,6 +21,7 @@ function makeOrder(
       is_active: true,
     },
     pickup_date: "2026-11-02",
+    delivery_date: "2026-11-03",
     payment_type: "cash_paid",
     fulfillment_channel: "delivery",
     items: [],

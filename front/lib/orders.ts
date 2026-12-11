@@ -34,6 +34,7 @@ export type CreateOrderInput = {
   receiver_phone2?: string;
   receiver_address?: string;
   pickup_date?: string;
+  delivery_date?: string | null;
   original_amount?: string;
   delivery_fee?: string;
   total_amount?: string;
@@ -50,6 +51,42 @@ const statusFilterMap: Record<OrderStatusLabel, ApiOrderStatus> = {
   Completed: "completed",
   Cancelled: "cancelled",
 };
+
+export const UI_ORDER_STATUS_FILTERS = [
+  "All",
+  "Pending",
+  "Confirmed",
+  "Processing",
+  "Shipping",
+  "Completed",
+  "Cancelled",
+] as const;
+
+export type UiOrderStatusFilter = (typeof UI_ORDER_STATUS_FILTERS)[number];
+
+/**
+ * Parse `?status=` for the orders UI. Only allowlisted labels are accepted;
+ * anything else (including SQL/XSS-looking values) falls back to All.
+ */
+export function parseUiStatusFromQuery(
+  raw: string | null | undefined,
+): UiOrderStatusFilter {
+  const value = raw?.trim() ?? "";
+  if (!value || value.length > 32) {
+    return "All";
+  }
+
+  // Letters only (UI labels like Pending) — reject punctuation / SQL tokens.
+  if (!/^[A-Za-z]+$/.test(value)) {
+    return "All";
+  }
+
+  const match = UI_ORDER_STATUS_FILTERS.find(
+    (item) => item.toLowerCase() === value.toLowerCase(),
+  );
+
+  return match ?? "All";
+}
 
 export function uiStatusToApi(status: string): ApiOrderStatus | null {
   if (status === "All" || !status) {
@@ -105,9 +142,7 @@ export const MAX_PARCEL_PHOTO_BYTES = 5 * 1024 * 1024;
 
 export function isAllowedParcelPhoto(file: File): boolean {
   const name = file.name.toLowerCase();
-  const extension = name.includes(".")
-    ? name.slice(name.lastIndexOf("."))
-    : "";
+  const extension = name.includes(".") ? name.slice(name.lastIndexOf(".")) : "";
   const typeOk = ALLOWED_PARCEL_PHOTO_TYPES.has(file.type);
   const extensionOk = ALLOWED_PARCEL_PHOTO_EXTENSIONS.has(extension);
   return typeOk && extensionOk && file.size <= MAX_PARCEL_PHOTO_BYTES;
@@ -191,9 +226,7 @@ export async function listOrders(
   };
 }
 
-export async function createOrder(
-  input: CreateOrderInput,
-): Promise<OrderRow> {
+export async function createOrder(input: CreateOrderInput): Promise<OrderRow> {
   const payload: Record<string, unknown> = {
     shop: input.shop,
   };
@@ -224,6 +257,10 @@ export async function createOrder(
 
   if (input.pickup_date) {
     payload.pickup_date = input.pickup_date;
+  }
+
+  if ("delivery_date" in input) {
+    payload.delivery_date = input.delivery_date || null;
   }
 
   if (input.original_amount != null && input.original_amount !== "") {
@@ -266,6 +303,7 @@ export type UpdateOrderInput = {
   receiver_phone2?: string;
   receiver_address?: string;
   pickup_date?: string | null;
+  delivery_date?: string | null;
   original_amount?: string;
   delivery_fee?: string;
   payment_type?: ApiOrderPaymentType;
@@ -318,6 +356,10 @@ export async function updateOrder(
 
   if ("pickup_date" in input) {
     payload.pickup_date = input.pickup_date || null;
+  }
+
+  if ("delivery_date" in input) {
+    payload.delivery_date = input.delivery_date || null;
   }
 
   if (input.original_amount != null && input.original_amount !== "") {
@@ -382,4 +424,14 @@ export async function countOrders(
   });
 
   return meta.count;
+}
+
+export type OrderStats = {
+  total_revenue: string;
+  outstanding_debt: string;
+};
+
+export async function getOrderStats(): Promise<OrderStats> {
+  const { data } = await api<OrderStats>("/orders/stats/");
+  return data;
 }

@@ -24,6 +24,13 @@ PAYMENT_STATUS_CHOICES = (
     (PAYMENT_PAID, "Paid"),
 )
 
+DELIVERY_DATE_REQUIRED = "Delivery date is required when channel is Delivery."
+
+
+def _ensure_delivery_date_for_channel(channel, delivery_date):
+    if channel == FulfillmentChannel.DELIVERY and delivery_date is None:
+        raise serializers.ValidationError({"delivery_date": [DELIVERY_DATE_REQUIRED]})
+
 
 class OrderCustomerSerializer(serializers.ModelSerializer):
     class Meta:
@@ -117,6 +124,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "shop",
             "customer",
             "pickup_date",
+            "delivery_date",
             "status",
             "payment_type",
             "fulfillment_channel",
@@ -223,6 +231,11 @@ class OrderCreateSerializer(serializers.Serializer):
         required=False,
         allow_null=True,
         help_text="Pickup date for the delivery job.",
+    )
+    delivery_date = serializers.DateField(
+        required=False,
+        allow_null=True,
+        help_text="Delivery date. Required when fulfillment_channel is delivery.",
     )
     items = OrderItemWriteSerializer(
         many=True,
@@ -357,6 +370,8 @@ class OrderCreateSerializer(serializers.Serializer):
             receiver_phone2=receiver_phone2,
             receiver_address=receiver_address,
         )
+        channel = attrs.get("fulfillment_channel", FulfillmentChannel.DELIVERY)
+        _ensure_delivery_date_for_channel(channel, attrs.get("delivery_date"))
         return attrs
 
 
@@ -396,6 +411,11 @@ class OrderUpdateSerializer(serializers.Serializer):
         help_text="Optional receiver address.",
     )
     pickup_date = serializers.DateField(required=False, allow_null=True)
+    delivery_date = serializers.DateField(
+        required=False,
+        allow_null=True,
+        help_text="Delivery date. Required when fulfillment_channel is delivery.",
+    )
     items = OrderItemWriteSerializer(
         many=True,
         required=False,
@@ -494,31 +514,40 @@ class OrderUpdateSerializer(serializers.Serializer):
                 "receiver_address",
             )
         )
-        if not has_receiver:
-            return attrs
+        if has_receiver:
+            name = attrs.get("receiver_name") or ""
+            phone = attrs.get("receiver_phone") or ""
+            if not name or not phone:
+                raise serializers.ValidationError(
+                    {
+                        "receiver_phone": [
+                            "receiver_name and receiver_phone are required when updating receiver."
+                        ]
+                    }
+                )
 
-        name = attrs.get("receiver_name") or ""
-        phone = attrs.get("receiver_phone") or ""
-        if not name or not phone:
-            raise serializers.ValidationError(
-                {
-                    "receiver_phone": [
-                        "receiver_name and receiver_phone are required when updating receiver."
-                    ]
-                }
+            attrs["customer"] = resolve_order_customer(
+                customer=None,
+                receiver_name=name,
+                receiver_phone=phone,
+                receiver_phone2=attrs.get("receiver_phone2") or "",
+                receiver_address=attrs.get("receiver_address") or "",
             )
+            attrs.pop("receiver_name", None)
+            attrs.pop("receiver_phone", None)
+            attrs.pop("receiver_phone2", None)
+            attrs.pop("receiver_address", None)
 
-        attrs["customer"] = resolve_order_customer(
-            customer=None,
-            receiver_name=name,
-            receiver_phone=phone,
-            receiver_phone2=attrs.get("receiver_phone2") or "",
-            receiver_address=attrs.get("receiver_address") or "",
+        order = self.context.get("order")
+        channel = attrs.get(
+            "fulfillment_channel",
+            getattr(order, "fulfillment_channel", FulfillmentChannel.DELIVERY),
         )
-        attrs.pop("receiver_name", None)
-        attrs.pop("receiver_phone", None)
-        attrs.pop("receiver_phone2", None)
-        attrs.pop("receiver_address", None)
+        if "delivery_date" in attrs:
+            delivery_date = attrs.get("delivery_date")
+        else:
+            delivery_date = getattr(order, "delivery_date", None)
+        _ensure_delivery_date_for_channel(channel, delivery_date)
         return attrs
 
 
@@ -538,3 +567,24 @@ class OrderListSuccessSerializer(serializers.Serializer):
     success = serializers.BooleanField()
     data = OrderSerializer(many=True)
     meta = serializers.DictField()
+
+
+class OrderStatsSerializer(serializers.Serializer):
+    total_revenue = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        help_text="Sum of delivery fees for orders paid with completed Cash payments.",
+    )
+    outstanding_debt = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        help_text=(
+            "Sum of collect amounts (total_amount) for orders not yet delivered "
+            "(excluding completed and cancelled)."
+        ),
+    )
+
+
+class OrderStatsSuccessSerializer(serializers.Serializer):
+    success = serializers.BooleanField()
+    data = OrderStatsSerializer()

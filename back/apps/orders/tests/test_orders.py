@@ -84,6 +84,7 @@ class OrderAPITests(TestCase):
             "shop": self.shop.id,
             "customer": self.customer.id,
             "pickup_date": "2026-11-02",
+            "delivery_date": "2026-11-03",
             "original_amount": "40800.00",
             "delivery_fee": "4500.00",
             "payment_type": "cash_paid",
@@ -97,6 +98,7 @@ class OrderAPITests(TestCase):
         payload = {
             "shop": self.shop.id,
             "customer": self.customer.id,
+            "delivery_date": "2026-11-03",
             "items": [
                 {"product": self.cola.id, "quantity": "2.00"},
                 {"product": self.chips.id, "quantity": "1.00"},
@@ -122,6 +124,7 @@ class OrderAPITests(TestCase):
         self.assertEqual(data["shop"]["name"], "Ezee Hub")
         self.assertEqual(data["customer"]["phone2"], "09444444444")
         self.assertEqual(data["pickup_date"], "2026-11-02")
+        self.assertEqual(data["delivery_date"], "2026-11-03")
         self.assertEqual(data["original_amount"], "40800.00")
         self.assertEqual(data["delivery_fee"], "4500.00")
         self.assertEqual(data["total_amount"], "45300.00")
@@ -164,6 +167,7 @@ class OrderAPITests(TestCase):
                 "receiver_phone": "09998887766",
                 "receiver_phone2": "09991112233",
                 "receiver_address": "စမ်းချောင်း၊ ရန်ကုန်",
+                "delivery_date": "2026-11-03",
                 "original_amount": "10000.00",
                 "delivery_fee": "2000.00",
                 "payment_type": "cash_paid",
@@ -192,6 +196,7 @@ class OrderAPITests(TestCase):
                 "receiver_phone": self.customer.phone,
                 "receiver_phone2": "09777777777",
                 "receiver_address": "တမွေ၊ ရန်ကုန်",
+                "delivery_date": "2026-11-03",
                 "original_amount": "1000.00",
                 "delivery_fee": "500.00",
             },
@@ -215,12 +220,49 @@ class OrderAPITests(TestCase):
             payment_type="package_only",
             fulfillment_channel="freelance",
             total_amount="50000.00",
+            delivery_date=None,
         )
         self.assertEqual(response.status_code, 201)
         data = response.data["data"]
         self.assertEqual(data["payment_type"], "package_only")
         self.assertEqual(data["fulfillment_channel"], "freelance")
         self.assertEqual(data["total_amount"], "50000.00")
+        self.assertIsNone(data["delivery_date"])
+
+    def test_create_requires_delivery_date_when_channel_is_delivery(self):
+        self._auth("staff_user")
+        response = self._create_courier_job(delivery_date=None)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("delivery_date", response.data["errors"])
+
+    def test_update_requires_delivery_date_when_switching_to_delivery(self):
+        self._auth("admin_user")
+        created = self._create_courier_job(
+            fulfillment_channel="royal",
+            delivery_date=None,
+        )
+        self.assertEqual(created.status_code, 201)
+        order_id = created.data["data"]["id"]
+
+        missing = self.client.patch(
+            f"/api/v1/orders/{order_id}/",
+            {"fulfillment_channel": "delivery"},
+            format="json",
+        )
+        self.assertEqual(missing.status_code, 400)
+        self.assertIn("delivery_date", missing.data["errors"])
+
+        ok = self.client.patch(
+            f"/api/v1/orders/{order_id}/",
+            {
+                "fulfillment_channel": "delivery",
+                "delivery_date": "2026-11-05",
+            },
+            format="json",
+        )
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(ok.data["data"]["delivery_date"], "2026-11-05")
+        self.assertEqual(ok.data["data"]["fulfillment_channel"], "delivery")
 
     def test_create_rejects_empty_items_array(self):
         self._auth("staff_user")
@@ -310,6 +352,121 @@ class OrderAPITests(TestCase):
 
         cancelled_only = self.client.get("/api/v1/orders/", {"status": "cancelled"})
         self.assertTrue(any(item["id"] == order_id for item in cancelled_only.data["data"]))
+
+    def test_list_status_query_rejects_invalid_and_sql_injection(self):
+        self._auth("admin_user")
+        self._create_courier_job()
+
+        ok = self.client.get("/api/v1/orders/", {"status": "pending"})
+        self.assertEqual(ok.status_code, 200)
+
+        for payload in (
+            "' OR 1=1--",
+            "pending; DROP TABLE orders;--",
+            "<script>alert(1)</script>",
+            "not-a-status",
+            "x" * 40,
+        ):
+            response = self.client.get("/api/v1/orders/", {"status": payload})
+            self.assertEqual(response.status_code, 400, payload)
+            self.assertFalse(response.data["success"])
+            self.assertIn("status", response.data["errors"])
+
+        exclude_bad = self.client.get(
+            "/api/v1/orders/",
+            {"exclude_status": "cancelled OR 1=1"},
+        )
+        self.assertEqual(exclude_bad.status_code, 400)
+        self.assertIn("exclude_status", exclude_bad.data["errors"])
+
+    def test_order_stats_total_revenue_sums_cash_delivery_fees(self):
+        self._auth("admin_user")
+        created = self._create_courier_job()
+        order_id = created.data["data"]["id"]
+        delivery_fee = created.data["data"]["delivery_fee"]
+
+        before = self.client.get("/api/v1/orders/stats/")
+        self.assertEqual(before.status_code, 200)
+        self.assertEqual(Decimal(before.data["data"]["total_revenue"]), Decimal("0.00"))
+
+        paid = self.client.post(
+            f"/api/v1/orders/{order_id}/payments/",
+            {"amount": delivery_fee, "method": "cash"},
+            format="json",
+        )
+        self.assertEqual(paid.status_code, 201)
+
+        after = self.client.get("/api/v1/orders/stats/")
+        self.assertEqual(after.status_code, 200)
+        self.assertEqual(
+            Decimal(after.data["data"]["total_revenue"]),
+            Decimal(delivery_fee),
+        )
+
+        kpay_job = self._create_courier_job()
+        kpay_id = kpay_job.data["data"]["id"]
+        kpay_fee = kpay_job.data["data"]["delivery_fee"]
+        kpay = self.client.post(
+            f"/api/v1/orders/{kpay_id}/payments/",
+            {"amount": kpay_fee, "method": "kpay"},
+            format="json",
+        )
+        self.assertEqual(kpay.status_code, 201)
+
+        still = self.client.get("/api/v1/orders/stats/")
+        self.assertEqual(
+            Decimal(still.data["data"]["total_revenue"]),
+            Decimal(delivery_fee),
+        )
+
+    def test_order_stats_outstanding_debt_sums_undelivered_collect_amounts(self):
+        self._auth("admin_user")
+        pending = self._create_courier_job(total_amount="10000.00")
+        shipping = self._create_courier_job(total_amount="20000.00")
+        completed = self._create_courier_job(total_amount="30000.00")
+        cancelled = self._create_courier_job(total_amount="40000.00")
+        self.assertEqual(pending.status_code, 201)
+        self.assertEqual(shipping.status_code, 201)
+        self.assertEqual(completed.status_code, 201)
+        self.assertEqual(cancelled.status_code, 201)
+
+        ship_id = shipping.data["data"]["id"]
+        done_id = completed.data["data"]["id"]
+        cancel_id = cancelled.data["data"]["id"]
+
+        self.assertEqual(
+            self.client.post(
+                f"/api/v1/orders/{ship_id}/status/",
+                {"status": "shipping"},
+                format="json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/api/v1/orders/{done_id}/status/",
+                {"status": "completed"},
+                format="json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/api/v1/orders/{cancel_id}/status/",
+                {"status": "cancelled"},
+                format="json",
+            ).status_code,
+            200,
+        )
+
+        stats = self.client.get("/api/v1/orders/stats/")
+        self.assertEqual(stats.status_code, 200)
+        # pending 10000 + shipping 20000; completed/cancelled excluded
+        self.assertEqual(
+            Decimal(stats.data["data"]["outstanding_debt"]),
+            Decimal(pending.data["data"]["total_amount"])
+            + Decimal(shipping.data["data"]["total_amount"]),
+        )
 
     def test_status_can_change_to_any_value(self):
         self._auth("admin_user")
@@ -443,6 +600,34 @@ class OrderAPITests(TestCase):
         self.assertEqual(data["customer"]["address"], "Bahan")
         self.assertEqual(data["original_amount"], "50000.00")
         self.assertEqual(data["note"], "Updated job")
+
+    def test_cannot_update_order_when_linked_shop_is_inactive(self):
+        self._auth("admin_user")
+        created = self._create_courier_job()
+        order_id = created.data["data"]["id"]
+        self.client.post(
+            f"/api/v1/orders/{order_id}/status/",
+            {"status": "confirmed"},
+            format="json",
+        )
+        self.shop.is_active = False
+        self.shop.save(update_fields=["is_active", "updated_at"])
+
+        patched = self.client.patch(
+            f"/api/v1/orders/{order_id}/",
+            {"shop": self.shop.id, "note": "same inactive shop"},
+            format="json",
+        )
+        self.assertEqual(patched.status_code, 400, patched.data)
+        self.assertIn("shop", patched.data["errors"])
+
+        completed = self.client.post(
+            f"/api/v1/orders/{order_id}/status/",
+            {"status": "completed"},
+            format="json",
+        )
+        self.assertEqual(completed.status_code, 400, completed.data)
+        self.assertIn("shop", completed.data["errors"])
 
     def test_missing_order_returns_404_envelope(self):
         self._auth("staff_user")

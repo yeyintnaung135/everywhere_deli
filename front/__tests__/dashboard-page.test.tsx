@@ -21,6 +21,7 @@ const recentOrder: ApiOrder = {
     is_active: true,
   },
   pickup_date: "2026-11-02",
+  delivery_date: "2026-11-03",
   status: "completed",
   payment_type: "cash_paid",
   fulfillment_channel: "delivery",
@@ -40,6 +41,7 @@ const recentOrder: ApiOrder = {
 
 const listOrders = vi.fn();
 const countOrders = vi.fn();
+const getOrderStats = vi.fn();
 const countDeliveries = vi.fn();
 
 vi.mock("@/components/auth/AuthProvider", () => ({
@@ -64,14 +66,14 @@ vi.mock("@/components/auth/AuthProvider", () => ({
 }));
 
 vi.mock("@/lib/orders", async () => {
-  const actual = await vi.importActual<typeof import("@/lib/orders")>(
-    "@/lib/orders",
-  );
+  const actual =
+    await vi.importActual<typeof import("@/lib/orders")>("@/lib/orders");
 
   return {
     ...actual,
     listOrders: (...args: unknown[]) => listOrders(...args),
     countOrders: (...args: unknown[]) => countOrders(...args),
+    getOrderStats: (...args: unknown[]) => getOrderStats(...args),
   };
 });
 
@@ -83,6 +85,7 @@ describe("DashboardPage", () => {
   beforeEach(() => {
     listOrders.mockReset();
     countOrders.mockReset();
+    getOrderStats.mockReset();
     countDeliveries.mockReset();
 
     countOrders.mockImplementation(async (params: { status?: string } = {}) => {
@@ -99,6 +102,10 @@ describe("DashboardPage", () => {
     });
 
     countDeliveries.mockResolvedValue(18);
+    getOrderStats.mockResolvedValue({
+      total_revenue: "4500.00",
+      outstanding_debt: "12500.00",
+    });
 
     listOrders.mockResolvedValue({
       orders: [mapOrder(recentOrder)],
@@ -114,6 +121,10 @@ describe("DashboardPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("အော်ဒါစုစုပေါင်း")).toBeInTheDocument();
     expect(await screen.findByText("1,284")).toBeInTheDocument();
+    expect(screen.getByText("စုစုပေါင်းဝင်ငွေ")).toBeInTheDocument();
+    expect(await screen.findByText("4,500")).toBeInTheDocument();
+    expect(screen.getByText("ကျန်ရှိသောအကြွေး")).toBeInTheDocument();
+    expect(await screen.findByText("12,500")).toBeInTheDocument();
     expect(screen.getByText("နောက်ဆုံးအော်ဒါများ")).toBeInTheDocument();
     expect(await screen.findByText("ORD-1024")).toBeInTheDocument();
     expect(screen.getByText("မင်္ဂလာပါ၊ Admin User")).toBeInTheDocument();
@@ -134,6 +145,25 @@ describe("DashboardPage", () => {
 
     expect(
       screen.getByRole("link", { name: "အားလုံးကြည့်ရန်" }),
+    ).toHaveAttribute("href", "/orders");
+  });
+
+  it("links overview stats cards to the orders list", async () => {
+    renderWithLanguage(<DashboardPage />);
+
+    await screen.findByText("1,284");
+
+    expect(
+      screen.getByRole("link", { name: /အော်ဒါစုစုပေါင်း/i }),
+    ).toHaveAttribute("href", "/orders");
+    expect(
+      screen.getByRole("link", { name: /စောင့်ဆိုင်းနေသောအော်ဒါ/i }),
+    ).toHaveAttribute("href", "/orders?status=Pending");
+    expect(
+      screen.getByRole("link", { name: /စုစုပေါင်းဝင်ငွေ/i }),
+    ).toHaveAttribute("href", "/orders");
+    expect(
+      screen.getByRole("link", { name: /ကျန်ရှိသောအကြွေး/i }),
     ).toHaveAttribute("href", "/orders");
   });
 });

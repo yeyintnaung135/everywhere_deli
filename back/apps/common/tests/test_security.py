@@ -15,6 +15,7 @@ from apps.common.models import Role
 from apps.common.services import ensure_default_roles
 from apps.common.validators import clean_phone, clean_plain_text, clean_search, get_search_param
 from apps.customers.serializers import CustomerWriteSerializer
+from apps.orders.validators import parse_order_status
 from config.settings import INSECURE_SECRET_KEY, validate_deployment_settings
 
 User = get_user_model()
@@ -184,6 +185,22 @@ class InputValidationUnitTests(SimpleTestCase):
     def test_get_search_param_accepts_sql_like_payload(self):
         # Values are later parameterized by the ORM; search only caps length.
         self.assertEqual(get_search_param({"search": "' OR 1=1--"}), "' OR 1=1--")
+
+    def test_parse_order_status_allowlists_and_rejects_injection(self):
+        self.assertIsNone(parse_order_status(None))
+        self.assertIsNone(parse_order_status(""))
+        self.assertEqual(parse_order_status("Pending"), "pending")
+        self.assertEqual(parse_order_status("cancelled"), "cancelled")
+
+        for payload in (
+            "' OR 1=1--",
+            "pending; DROP TABLE orders;--",
+            "1=1",
+            "../etc/passwd",
+            "pending script",
+        ):
+            with self.assertRaises(ValidationError):
+                parse_order_status(payload)
 
     def test_customer_write_validators_strip_or_reject_xss_and_bad_phone(self):
         serializer = CustomerWriteSerializer()

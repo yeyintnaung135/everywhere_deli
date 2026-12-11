@@ -227,6 +227,14 @@ def _replace_items(order, prepared_items):
     )
 
 
+def _ensure_linked_shop_active(order):
+    shop = getattr(order, "shop", None)
+    if shop is not None and not shop.is_active:
+        raise ValidationError(
+            {"shop": ["Orders linked to inactive shops cannot be updated."]}
+        )
+
+
 def apply_status_transition(order, new_status):
     if new_status == order.status:
         return order
@@ -262,6 +270,7 @@ def create_order(
     shop,
     items=None,
     pickup_date=None,
+    delivery_date=None,
     original_amount=ZERO,
     discount_amount=ZERO,
     delivery_fee=ZERO,
@@ -303,6 +312,7 @@ def create_order(
                 shop=shop,
                 customer=customer,
                 pickup_date=pickup_date,
+                delivery_date=delivery_date,
                 status=OrderStatus.PENDING,
                 payment_type=payment_type or OrderPaymentType.CASH_PAID,
                 fulfillment_channel=fulfillment_channel or FulfillmentChannel.DELIVERY,
@@ -335,6 +345,7 @@ def update_order(order, **fields):
         .select_related("customer", "shop")
         .get(pk=order.pk)
     )
+    _ensure_linked_shop_active(order)
     next_status = fields.pop("status", None)
     items = fields.pop("items", None)
     customer = fields.pop("customer", None)
@@ -342,7 +353,8 @@ def update_order(order, **fields):
 
     if customer is not None:
         customer = _customer_instance(customer)
-        if not customer.is_active:
+        # Keep existing inactive receiver on the job; block switching to a new one.
+        if not customer.is_active and order.customer_id != customer.id:
             raise ValidationError(
                 {"customer": ["Inactive customers cannot be used for orders."]}
             )
@@ -359,6 +371,9 @@ def update_order(order, **fields):
 
     if "pickup_date" in fields:
         order.pickup_date = fields["pickup_date"]
+
+    if "delivery_date" in fields:
+        order.delivery_date = fields["delivery_date"]
 
     if "payment_type" in fields and fields["payment_type"] is not None:
         order.payment_type = fields["payment_type"]
@@ -422,7 +437,12 @@ def cancel_order(order):
 
 @transaction.atomic
 def change_order_status(order, status):
-    order = Order.objects.select_for_update().get(pk=order.pk)
+    order = (
+        Order.objects.select_for_update()
+        .select_related("shop")
+        .get(pk=order.pk)
+    )
+    _ensure_linked_shop_active(order)
     apply_status_transition(order, status)
     return get_order(order.id)
 

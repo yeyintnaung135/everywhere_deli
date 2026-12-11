@@ -11,17 +11,24 @@ from apps.common.schema import ERROR_RESPONSES
 from apps.common.validators import get_search_param
 from apps.orders.filters import OrderFilter
 from apps.orders.models import FulfillmentChannel, OrderPaymentType, OrderStatus
-from apps.orders.selectors import get_order, list_orders
+from apps.orders.selectors import (
+    cash_delivery_revenue,
+    get_order,
+    list_orders,
+    outstanding_debt,
+)
 from apps.orders.serializers import (
     OrderCreateSerializer,
     OrderDetailSerializer,
     OrderListSuccessSerializer,
     OrderParcelPhotoSerializer,
     OrderSerializer,
+    OrderStatsSuccessSerializer,
     OrderStatusSerializer,
     OrderSuccessSerializer,
     OrderUpdateSerializer,
 )
+from apps.orders.validators import parse_order_status
 from apps.orders.services import (
     cancel_order,
     change_order_status,
@@ -120,6 +127,32 @@ def _order_payload(order, request, *, detail=True):
         responses={201: OrderSuccessSerializer, **ERROR_RESPONSES},
     ),
 )
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Orders"],
+        operation_id="orders_stats",
+        summary="Order stats",
+        description=(
+            "Dashboard stats. total_revenue is the sum of delivery fees for "
+            "non-cancelled orders that have at least one completed Cash payment. "
+            "outstanding_debt is the sum of collect amounts for orders not yet "
+            "delivered (excluding completed and cancelled)."
+        ),
+        responses={200: OrderStatsSuccessSerializer, **ERROR_RESPONSES},
+    ),
+)
+class OrderStatsView(APIView):
+    permission_classes = [IsStaffOrAdmin]
+
+    def get(self, request):
+        return success_response(
+            {
+                "total_revenue": cash_delivery_revenue(),
+                "outstanding_debt": outstanding_debt(),
+            },
+        )
+
+
 class OrderListCreateView(APIView):
     serializer_class = OrderSerializer
 
@@ -131,8 +164,11 @@ class OrderListCreateView(APIView):
     def get(self, request):
         queryset = list_orders(
             search=get_search_param(request.query_params),
-            status=request.query_params.get("status"),
-            exclude_status=request.query_params.get("exclude_status"),
+            status=parse_order_status(request.query_params.get("status")),
+            exclude_status=parse_order_status(
+                request.query_params.get("exclude_status"),
+                field_name="exclude_status",
+            ),
             payment_status=request.query_params.get("payment_status"),
             customer=request.query_params.get("customer"),
             shop=request.query_params.get("shop"),
@@ -190,7 +226,11 @@ class OrderDetailView(APIView):
 
     def patch(self, request, order_id):
         order = _order_or_404(order_id)
-        serializer = OrderUpdateSerializer(data=request.data, partial=True)
+        serializer = OrderUpdateSerializer(
+            data=request.data,
+            partial=True,
+            context={"order": order},
+        )
         serializer.is_valid(raise_exception=True)
         order = update_order(order, **serializer.validated_data)
         return success_response(_order_payload(order, request))

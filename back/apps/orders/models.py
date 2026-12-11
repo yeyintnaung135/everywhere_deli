@@ -51,6 +51,11 @@ class Order(models.Model):
     )
 
     pickup_date = models.DateField(null=True, blank=True)
+    delivery_date = models.DateField(
+        null=True,
+        blank=True,
+        help_text="Required when fulfillment channel is Delivery.",
+    )
 
     status = models.CharField(
         max_length=20,

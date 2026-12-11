@@ -18,7 +18,7 @@ import Sidebar from "@/components/Sidebar";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { countDeliveries } from "@/lib/deliveries";
-import { countOrders, listOrders } from "@/lib/orders";
+import { countOrders, getOrderStats, listOrders } from "@/lib/orders";
 import {
   displayInitials,
   displayName,
@@ -35,6 +35,14 @@ function formatCount(value: number | null): string {
   return value.toLocaleString();
 }
 
+function formatMoney(value: number | null): string {
+  if (value == null) {
+    return "—";
+  }
+
+  return value.toLocaleString();
+}
+
 export default function DashboardPage() {
   const { user, canWrite } = useAuth();
   const { t } = useLanguage();
@@ -43,6 +51,8 @@ export default function DashboardPage() {
   const [shippingOrders, setShippingOrders] = useState<number | null>(null);
   const [completedOrders, setCompletedOrders] = useState<number | null>(null);
   const [outForDelivery, setOutForDelivery] = useState<number | null>(null);
+  const [totalRevenue, setTotalRevenue] = useState<number | null>(null);
+  const [outstandingDebt, setOutstandingDebt] = useState<number | null>(null);
   const [recentOrders, setRecentOrders] = useState<OrderRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -55,25 +65,20 @@ export default function DashboardPage() {
       setError("");
 
       try {
-        const [
-          total,
-          pending,
-          shipping,
-          completed,
-          inTransit,
-          recent,
-        ] = await Promise.all([
-          countOrders(),
-          countOrders({ status: "pending" }),
-          countOrders({ status: "shipping" }),
-          countOrders({ status: "completed" }),
-          countDeliveries({ status: "in_transit" }),
-          listOrders({
-            page: 1,
-            pageSize: 5,
-            excludeStatus: "cancelled",
-          }),
-        ]);
+        const [total, pending, shipping, completed, inTransit, recent, stats] =
+          await Promise.all([
+            countOrders(),
+            countOrders({ status: "pending" }),
+            countOrders({ status: "shipping" }),
+            countOrders({ status: "completed" }),
+            countDeliveries({ status: "in_transit" }),
+            listOrders({
+              page: 1,
+              pageSize: 5,
+              excludeStatus: "cancelled",
+            }),
+            getOrderStats(),
+          ]);
 
         if (cancelled) {
           return;
@@ -85,12 +90,16 @@ export default function DashboardPage() {
         setCompletedOrders(completed);
         setOutForDelivery(inTransit);
         setRecentOrders(recent.orders);
+        setTotalRevenue(Number(stats.total_revenue) || 0);
+        setOutstandingDebt(Number(stats.outstanding_debt) || 0);
       } catch (err) {
         if (!cancelled) {
           setError(
             err instanceof Error ? err.message : "Failed to load dashboard.",
           );
           setRecentOrders([]);
+          setTotalRevenue(null);
+          setOutstandingDebt(null);
         }
       } finally {
         if (!cancelled) {
@@ -139,24 +148,28 @@ export default function DashboardPage() {
       value: formatCount(totalOrders),
       icon: ShoppingCart,
       showMmk: false,
+      href: "/orders",
     },
     {
       title: t.dashboard.pendingOrders,
       value: formatCount(pendingOrders),
       icon: Clock,
       showMmk: false,
+      href: "/orders?status=Pending",
     },
     {
       title: t.dashboard.totalRevenue,
-      value: "—",
+      value: formatMoney(totalRevenue),
       icon: Wallet,
       showMmk: true,
+      href: "/orders",
     },
     {
       title: t.dashboard.outstandingDebt,
-      value: "—",
+      value: formatMoney(outstandingDebt),
       icon: Package,
       showMmk: true,
+      href: "/orders",
     },
   ];
 
@@ -241,9 +254,10 @@ export default function DashboardPage() {
               const Icon = stat.icon;
 
               return (
-                <div
+                <Link
                   key={stat.title}
-                  className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm"
+                  href={stat.href}
+                  className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm transition hover:border-orange-300"
                 >
                   <div className="flex items-center justify-between">
                     <p className="text-sm font-medium text-neutral-500">
@@ -264,7 +278,7 @@ export default function DashboardPage() {
                       ) : null}
                     </h3>
                   </div>
-                </div>
+                </Link>
               );
             })}
           </section>

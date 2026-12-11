@@ -12,8 +12,8 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce
 
-from apps.orders.models import Order, OrderItem
-from apps.payments.models import Payment, PaymentStatus
+from apps.orders.models import Order, OrderItem, OrderStatus
+from apps.payments.models import Payment, PaymentMethod, PaymentStatus
 
 ZERO = Decimal("0.00")
 MONEY = DecimalField(max_digits=14, decimal_places=2)
@@ -88,3 +88,37 @@ def list_orders(
 
 def get_order(order_id):
     return annotated_orders().filter(pk=order_id).first()
+
+
+def cash_delivery_revenue():
+    """
+    Total Revenue: sum of delivery fees for non-cancelled orders that have
+    at least one completed Cash payment.
+    """
+    order_ids = (
+        Order.objects.filter(
+            ~Q(status=OrderStatus.CANCELLED),
+            payments__status=PaymentStatus.COMPLETED,
+            payments__method=PaymentMethod.CASH,
+        )
+        .values_list("id", flat=True)
+        .distinct()
+    )
+    total = Order.objects.filter(id__in=order_ids).aggregate(
+        total=Sum("delivery_fee")
+    )["total"]
+    return total or ZERO
+
+
+def outstanding_debt():
+    """
+    Outstanding Debt: sum of collect amounts (total_amount) for orders
+    that are not yet delivered (not completed or cancelled).
+    """
+    total = (
+        Order.objects.exclude(
+            status__in=[OrderStatus.COMPLETED, OrderStatus.CANCELLED],
+        )
+        .aggregate(total=Sum("total_amount"))["total"]
+    )
+    return total or ZERO
