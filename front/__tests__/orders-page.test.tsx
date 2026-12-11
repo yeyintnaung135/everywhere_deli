@@ -133,6 +133,7 @@ const countOrders = vi.fn();
 const getOrderDetail = vi.fn();
 const updateOrder = vi.fn();
 const updateOrderStatus = vi.fn();
+const cancelOrder = vi.fn();
 const uploadOrderParcelPhoto = vi.fn();
 const deleteOrderParcelPhoto = vi.fn();
 const listShops = vi.fn();
@@ -178,6 +179,7 @@ vi.mock("@/lib/orders", async () => {
     getOrderDetail: (...args: unknown[]) => getOrderDetail(...args),
     updateOrder: (...args: unknown[]) => updateOrder(...args),
     updateOrderStatus: (...args: unknown[]) => updateOrderStatus(...args),
+    cancelOrder: (...args: unknown[]) => cancelOrder(...args),
     uploadOrderParcelPhoto: (...args: unknown[]) =>
       uploadOrderParcelPhoto(...args),
     deleteOrderParcelPhoto: (...args: unknown[]) =>
@@ -207,6 +209,7 @@ function filterOrders(params: {
   pageSize?: number;
   search?: string;
   status?: string | null;
+  excludeStatus?: string | null;
 }) {
   const page = params.page ?? 1;
   const pageSize = params.pageSize ?? 5;
@@ -216,6 +219,8 @@ function filterOrders(params: {
 
   if (params.status) {
     rows = rows.filter((order) => order.status === params.status);
+  } else if (params.excludeStatus) {
+    rows = rows.filter((order) => order.status !== params.excludeStatus);
   }
 
   if (search) {
@@ -251,11 +256,13 @@ describe("OrdersPage", () => {
     getOrderDetail.mockReset();
     updateOrder.mockReset();
     updateOrderStatus.mockReset();
+    cancelOrder.mockReset();
     uploadOrderParcelPhoto.mockReset();
     deleteOrderParcelPhoto.mockReset();
     listShops.mockReset();
     listOrderPayments.mockReset();
     createOrderPayment.mockReset();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
 
     listOrders.mockImplementation(async (params = {}) => filterOrders(params));
 
@@ -346,6 +353,11 @@ describe("OrdersPage", () => {
       );
       return mapOrder(updated);
     });
+
+    cancelOrder.mockImplementation(async (id: number) => {
+      const current = findApiOrder(id);
+      return mapOrder({ ...current, status: "cancelled" });
+    });
   });
 
   it("renders the default Myanmar orders heading and first page of orders", async () => {
@@ -358,9 +370,18 @@ describe("OrdersPage", () => {
     expect(screen.getByText("Aung Aung")).toBeInTheDocument();
     expect(screen.getByText("09 123456789")).toBeInTheDocument();
     expect(screen.getByText("09 111")).toBeInTheDocument();
-    expect(screen.getByText("Sanchaung")).toBeInTheDocument();
+    expect(screen.getAllByText("Sanchaung").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Ezee Hub").length).toBeGreaterThan(0);
     expect(screen.queryByText("ORD-1029")).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(listOrders).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: null,
+          excludeStatus: "cancelled",
+        }),
+      );
+    });
   });
 
   it("filters orders by search text", async () => {
@@ -650,6 +671,11 @@ describe("OrdersPage", () => {
     await user.type(nameInput, "Updated Name");
 
     await user.click(screen.getByRole("button", { name: "အလုပ်သိမ်းရန်" }));
+    expect(
+      await screen.findByRole("heading", { name: "အလုပ်ပယ်ဖျက်မလား။" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "ပယ်ဖျက်မည်" }));
 
     await waitFor(() => {
       expect(updateOrder).toHaveBeenCalledWith(
@@ -661,6 +687,34 @@ describe("OrdersPage", () => {
         }),
       );
       expect(updateOrderStatus).toHaveBeenCalledWith(1, "cancelled");
+    });
+  });
+
+  it("soft-cancels a job from the details modal", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1024");
+
+    await user.click(screen.getByRole("button", { name: "View ORD-1024" }));
+    expect(
+      await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "ဖျက်ရန်" }));
+    expect(
+      await screen.findByRole("heading", { name: "အလုပ်ပယ်ဖျက်မလား။" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "ပယ်ဖျက်မည်" }));
+
+    await waitFor(() => {
+      expect(cancelOrder).toHaveBeenCalledWith(1);
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+      ).not.toBeInTheDocument();
     });
   });
 

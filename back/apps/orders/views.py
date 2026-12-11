@@ -48,6 +48,12 @@ ORDER_QUERY_PARAMS = [
     ),
     OpenApiParameter("status", str, description="Filter by order status.", enum=list(OrderStatus.values)),
     OpenApiParameter(
+        "exclude_status",
+        str,
+        description="Exclude orders with this status (ignored when status is set).",
+        enum=list(OrderStatus.values),
+    ),
+    OpenApiParameter(
         "payment_status",
         str,
         description="Filter by derived unpaid, partial, or paid state.",
@@ -126,6 +132,7 @@ class OrderListCreateView(APIView):
         queryset = list_orders(
             search=get_search_param(request.query_params),
             status=request.query_params.get("status"),
+            exclude_status=request.query_params.get("exclude_status"),
             payment_status=request.query_params.get("payment_status"),
             customer=request.query_params.get("customer"),
             shop=request.query_params.get("shop"),

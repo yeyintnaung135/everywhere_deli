@@ -72,6 +72,7 @@ const apiShops: ApiShop[] = [
 const listShops = vi.fn();
 const createShop = vi.fn();
 const deleteShop = vi.fn();
+const restoreShop = vi.fn();
 const countShops = vi.fn();
 
 vi.mock("@/components/auth/AuthProvider", () => ({
@@ -99,6 +100,7 @@ vi.mock("@/lib/shops", () => ({
   listShops: (...args: unknown[]) => listShops(...args),
   createShop: (...args: unknown[]) => createShop(...args),
   deleteShop: (...args: unknown[]) => deleteShop(...args),
+  restoreShop: (...args: unknown[]) => restoreShop(...args),
   countShops: (...args: unknown[]) => countShops(...args),
 }));
 
@@ -146,6 +148,7 @@ describe("ShopsPage", () => {
     listShops.mockReset();
     createShop.mockReset();
     deleteShop.mockReset();
+    restoreShop.mockReset();
     countShops.mockReset();
     vi.spyOn(window, "confirm").mockReturnValue(true);
 
@@ -175,6 +178,11 @@ describe("ShopsPage", () => {
       const shop = apiShops.find((row) => row.id === id) ?? apiShops[0];
       return { ...shop, is_active: false };
     });
+
+    restoreShop.mockImplementation(async (id: number) => {
+      const shop = apiShops.find((row) => row.id === id) ?? apiShops[0];
+      return { ...shop, is_active: true };
+    });
   });
 
   it("renders the default Myanmar shops heading and first page", async () => {
@@ -186,7 +194,8 @@ describe("ShopsPage", () => {
 
     expect(await screen.findByText("Ezee Hub")).toBeInTheDocument();
     expect(screen.getByText("Junior")).toBeInTheDocument();
-    expect(screen.queryByText("Jade Os")).not.toBeInTheDocument();
+    expect(screen.getByText("Jade Os")).toBeInTheDocument();
+    expect(screen.queryByText("NuAura")).not.toBeInTheDocument();
 
     await waitFor(() => {
       expect(listShops).toHaveBeenCalledWith(
@@ -194,7 +203,7 @@ describe("ShopsPage", () => {
           page: 1,
           pageSize: 5,
           search: "",
-          isActive: null,
+          isActive: true,
         }),
       );
     });
@@ -274,6 +283,53 @@ describe("ShopsPage", () => {
 
     await waitFor(() => {
       expect(deleteShop).toHaveBeenCalledWith(1);
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("heading", { name: "ဆိုင်အချက်အလက်" }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("filters to inactive shops when the inactive metric is clicked", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<ShopsPage />);
+    await screen.findByText("Ezee Hub");
+
+    await user.click(
+      screen.getByRole("button", { name: /အသုံးမပြုသောဆိုင်/i }),
+    );
+
+    await waitFor(() => {
+      expect(listShops).toHaveBeenCalledWith(
+        expect.objectContaining({ isActive: false }),
+      );
+    });
+
+    expect(await screen.findByText("NuAura")).toBeInTheDocument();
+    expect(screen.queryByText("Ezee Hub")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "အသုံးမပြုသောဆိုင်" }),
+    ).toBeInTheDocument();
+  });
+
+  it("restores an inactive shop from the details modal", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<ShopsPage />);
+    await screen.findByText("Ezee Hub");
+
+    await user.click(
+      screen.getByRole("button", { name: /အသုံးမပြုသောဆိုင်/i }),
+    );
+    await screen.findByText("NuAura");
+
+    await user.click(screen.getByRole("button", { name: "View NuAura" }));
+    await user.click(screen.getByRole("button", { name: "ပြန်ဖွင့်ရန်" }));
+
+    await waitFor(() => {
+      expect(restoreShop).toHaveBeenCalledWith(3);
     });
     await waitFor(() => {
       expect(

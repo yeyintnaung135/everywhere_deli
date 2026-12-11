@@ -52,6 +52,7 @@ def list_orders(
     *,
     search=None,
     status=None,
+    exclude_status=None,
     payment_status=None,
     customer=None,
     shop=None,
@@ -70,6 +71,8 @@ def list_orders(
         )
     if status:
         queryset = queryset.filter(status=status)
+    elif exclude_status:
+        queryset = queryset.exclude(status=exclude_status)
     if customer:
         queryset = queryset.filter(customer_id=customer)
     if shop:

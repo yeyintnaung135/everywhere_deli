@@ -294,6 +294,23 @@ class OrderAPITests(TestCase):
         self.assertEqual(len(paged.data["data"]), 1)
         self.assertEqual(paged.data["meta"]["page_size"], 1)
 
+    def test_list_can_exclude_cancelled_status(self):
+        self._auth("admin_user")
+        created = self._create_courier_job()
+        order_id = created.data["data"]["id"]
+        cancel = self.client.post(f"/api/v1/orders/{order_id}/cancel/")
+        self.assertEqual(cancel.status_code, 200)
+
+        active = self.client.get("/api/v1/orders/", {"exclude_status": "cancelled"})
+        self.assertEqual(active.status_code, 200)
+        self.assertTrue(
+            all(item["status"] != "cancelled" for item in active.data["data"])
+        )
+        self.assertFalse(any(item["id"] == order_id for item in active.data["data"]))
+
+        cancelled_only = self.client.get("/api/v1/orders/", {"status": "cancelled"})
+        self.assertTrue(any(item["id"] == order_id for item in cancelled_only.data["data"]))
+
     def test_status_can_change_to_any_value(self):
         self._auth("admin_user")
         created = self._create_courier_job()

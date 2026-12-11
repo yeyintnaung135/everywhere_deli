@@ -15,6 +15,7 @@ export type ListOrdersParams = {
   pageSize?: number;
   search?: string;
   status?: ApiOrderStatus | null;
+  excludeStatus?: ApiOrderStatus | null;
   shop?: number | null;
   paymentType?: ApiOrderPaymentType | null;
   fulfillmentChannel?: ApiFulfillmentChannel | null;
@@ -74,6 +75,14 @@ export async function updateOrderStatus(
   const { data } = await api<ApiOrder>(`/orders/${orderId}/status/`, {
     method: "POST",
     json: { status },
+  });
+
+  return mapOrder(data);
+}
+
+export async function cancelOrder(orderId: number): Promise<OrderRow> {
+  const { data } = await api<ApiOrder>(`/orders/${orderId}/cancel/`, {
+    method: "POST",
   });
 
   return mapOrder(data);
@@ -147,6 +156,8 @@ function buildOrdersQuery(params: ListOrdersParams): string {
 
   if (params.status) {
     query.set("status", params.status);
+  } else if (params.excludeStatus) {
+    query.set("exclude_status", params.excludeStatus);
   }
 
   if (params.shop != null) {

@@ -123,7 +123,13 @@ describe("DashboardPage", () => {
     renderWithLanguage(<DashboardPage />);
 
     await waitFor(() => {
-      expect(listOrders).toHaveBeenCalled();
+      expect(listOrders).toHaveBeenCalledWith(
+        expect.objectContaining({
+          page: 1,
+          pageSize: 5,
+          excludeStatus: "cancelled",
+        }),
+      );
     });
 
     expect(

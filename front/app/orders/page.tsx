@@ -14,6 +14,7 @@ import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ApiError } from "@/lib/api";
 import {
   ALL_ORDER_STATUSES,
+  cancelOrder,
   countOrders,
   createOrder,
   deleteOrderParcelPhoto,
@@ -59,6 +60,7 @@ import {
   MapPin,
   Truck,
   Wallet,
+  Trash2,
 } from "lucide-react";
 
 const translations = {
@@ -103,6 +105,13 @@ const translations = {
     address: "Address",
     note: "Note",
     close: "Close",
+    delete: "Delete",
+    deleting: "Deleting…",
+    deleteConfirmTitle: "Cancel job?",
+    deleteConfirm:
+      "This job will be marked as Cancelled and kept in history.",
+    deleteConfirmYes: "Yes, cancel job",
+    deleteConfirmNo: "Keep job",
     showing: "Showing",
     of: "of",
     previous: "Previous",
@@ -219,6 +228,12 @@ const translations = {
     address: "လိပ်စာ",
     note: "မှတ်ချက်",
     close: "ပိတ်ရန်",
+    delete: "ဖျက်ရန်",
+    deleting: "ဖျက်နေသည်…",
+    deleteConfirmTitle: "အလုပ်ပယ်ဖျက်မလား။",
+    deleteConfirm: "ဤအလုပ်ကို Cancelled အဖြစ် သိမ်းထားမည်။",
+    deleteConfirmYes: "ပယ်ဖျက်မည်",
+    deleteConfirmNo: "မပယ်ဖျက်ပါ",
     showing: "ပြသနေသည်",
     of: "စုစုပေါင်း",
     previous: "နောက်သို့",
@@ -414,6 +429,11 @@ export default function OrdersPage() {
   const [editNote, setEditNote] = useState("");
   const [editJobError, setEditJobError] = useState("");
   const [savingJob, setSavingJob] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [cancelConfirmSource, setCancelConfirmSource] = useState<
+    "delete" | "save" | "status" | null
+  >(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
@@ -475,11 +495,13 @@ export default function OrdersPage() {
       setError("");
 
       try {
+        const apiStatus = uiStatusToApi(status);
         const { orders: rows, meta } = await listOrders({
           page: currentPage,
           pageSize,
           search,
-          status: uiStatusToApi(status),
+          status: apiStatus,
+          excludeStatus: apiStatus ? null : "cancelled",
         });
 
         if (cancelled) {
@@ -724,6 +746,23 @@ export default function OrdersPage() {
       return;
     }
 
+    if (
+      editStatus === "cancelled" &&
+      selectedOrder.apiStatus !== "cancelled"
+    ) {
+      setCancelConfirmSource("save");
+      setCancelConfirmOpen(true);
+      return;
+    }
+
+    await persistJobDetails();
+  }
+
+  async function persistJobDetails() {
+    if (!selectedOrder || savingJob) {
+      return;
+    }
+
     setSavingJob(true);
     setEditJobError("");
 
@@ -799,13 +838,81 @@ export default function OrdersPage() {
     }
   }
 
+  function handleDeleteOrder() {
+    if (
+      !selectedOrder ||
+      !canEditOrder ||
+      deleting ||
+      selectedOrder.status === "Cancelled"
+    ) {
+      return;
+    }
+
+    setCancelConfirmSource("delete");
+    setCancelConfirmOpen(true);
+  }
+
+  function closeCancelConfirm() {
+    if (deleting || savingJob || updatingStatus) {
+      return;
+    }
+    setCancelConfirmOpen(false);
+    setCancelConfirmSource(null);
+  }
+
+  async function confirmCancelJob() {
+    if (!selectedOrder || !cancelConfirmSource) {
+      return;
+    }
+
+    const source = cancelConfirmSource;
+
+    if (source === "delete") {
+      setDeleting(true);
+      setStatusError("");
+
+      try {
+        await cancelOrder(selectedOrder.dbId);
+        setCancelConfirmOpen(false);
+        setCancelConfirmSource(null);
+        setSelectedOrder(null);
+        setOrderPayments([]);
+        resetPayForm();
+        setSettleError("");
+        setStatusError("");
+        setPhotoError("");
+        setReloadToken((token) => token + 1);
+      } catch (err) {
+        setStatusError(getErrorMessage(err));
+      } finally {
+        setDeleting(false);
+      }
+      return;
+    }
+
+    if (source === "save") {
+      setCancelConfirmOpen(false);
+      setCancelConfirmSource(null);
+      await persistJobDetails();
+      return;
+    }
+
+    if (source === "status") {
+      setCancelConfirmOpen(false);
+      setCancelConfirmSource(null);
+      await persistStatusUpdate();
+    }
+  }
+
   function closeOrderDetail() {
     if (
       paying ||
       savingSettlement ||
       updatingStatus ||
       uploadingPhoto ||
-      savingJob
+      savingJob ||
+      deleting ||
+      cancelConfirmOpen
     ) {
       return;
     }
@@ -827,6 +934,20 @@ export default function OrdersPage() {
     }
 
     if (editStatus === selectedOrder.apiStatus) {
+      return;
+    }
+
+    if (editStatus === "cancelled") {
+      setCancelConfirmSource("status");
+      setCancelConfirmOpen(true);
+      return;
+    }
+
+    await persistStatusUpdate();
+  }
+
+  async function persistStatusUpdate() {
+    if (!selectedOrder || updatingStatus) {
       return;
     }
 
@@ -1742,6 +1863,7 @@ export default function OrdersPage() {
                 </>
               )}
 
+              {/* Parcel photo UI temporarily hidden
               <div>
                 <p className="mb-1 text-neutral-500">{t.parcelPhoto}</p>
                 {selectedOrder.parcelPhoto ? (
@@ -1791,6 +1913,7 @@ export default function OrdersPage() {
                   <p className="mt-2 text-xs text-red-600">{photoError}</p>
                 ) : null}
               </div>
+              */}
 
               <div className="grid grid-cols-2 gap-3 border-t border-neutral-100 pt-4">
                 <div>
@@ -2080,14 +2203,42 @@ export default function OrdersPage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={closeOrderDetail}
-              disabled={paying || savingSettlement}
-              className="mt-6 w-full rounded-xl bg-neutral-900 px-4 py-3 text-sm font-semibold text-white hover:bg-neutral-800 disabled:opacity-40"
-            >
-              {t.close}
-            </button>
+            {statusError ? (
+              <p className="mt-4 text-sm font-medium text-red-600">
+                {statusError}
+              </p>
+            ) : null}
+
+            <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+              {canEditOrder && selectedOrder.status !== "Cancelled" ? (
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteOrder()}
+                  disabled={
+                    deleting ||
+                    paying ||
+                    savingSettlement ||
+                    updatingStatus ||
+                    uploadingPhoto ||
+                    savingJob
+                  }
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-40"
+                >
+                  <Trash2 size={16} />
+                  {deleting ? t.deleting : t.delete}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={closeOrderDetail}
+                disabled={
+                  paying || savingSettlement || deleting || savingJob
+                }
+                className="flex-1 rounded-xl bg-neutral-900 px-4 py-3 text-sm font-semibold text-white hover:bg-neutral-800 disabled:opacity-40"
+              >
+                {t.close}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -2194,6 +2345,7 @@ export default function OrdersPage() {
                 />
               </div>
 
+              {/* Parcel photo UI temporarily hidden
               <div>
                 <label className="mb-1 block text-sm text-neutral-500">
                   {t.parcelPhoto}
@@ -2233,6 +2385,7 @@ export default function OrdersPage() {
                   />
                 ) : null}
               </div>
+              */}
 
               <div>
                 <label className="mb-1 block text-sm text-neutral-500">
@@ -2363,6 +2516,47 @@ export default function OrdersPage() {
           </div>
         </div>
       )}
+
+      {cancelConfirmOpen ? (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
+          onClick={closeCancelConfirm}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-job-confirm-title"
+          >
+            <h2
+              id="cancel-job-confirm-title"
+              className="text-lg font-bold text-neutral-950"
+            >
+              {t.deleteConfirmTitle}
+            </h2>
+            <p className="mt-2 text-sm text-neutral-600">{t.deleteConfirm}</p>
+            <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={closeCancelConfirm}
+                disabled={deleting || savingJob || updatingStatus}
+                className="flex-1 rounded-xl border border-neutral-300 px-4 py-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-50 disabled:opacity-40"
+              >
+                {t.deleteConfirmNo}
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmCancelJob()}
+                disabled={deleting || savingJob || updatingStatus}
+                className="flex-1 rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-40"
+              >
+                {deleting ? t.deleting : t.deleteConfirmYes}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -97,6 +97,15 @@ export async function deleteShop(shopId: number): Promise<ApiShop> {
   return data;
 }
 
+export async function restoreShop(shopId: number): Promise<ApiShop> {
+  const { data } = await api<ApiShop>(`/shops/${shopId}/`, {
+    method: "PATCH",
+    json: { is_active: true },
+  });
+
+  return data;
+}
+
 export async function countShops(
   params: Omit<ListShopsParams, "page" | "pageSize"> = {},
 ): Promise<number> {

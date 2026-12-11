@@ -6,7 +6,13 @@ import Sidebar from "@/components/Sidebar";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ApiError } from "@/lib/api";
-import { countShops, createShop, deleteShop, listShops } from "@/lib/shops";
+import {
+  countShops,
+  createShop,
+  deleteShop,
+  listShops,
+  restoreShop,
+} from "@/lib/shops";
 import type { ApiShop } from "@/lib/types";
 import {
   Search,
@@ -25,6 +31,7 @@ import {
   CalendarDays,
   StickyNote,
   Trash2,
+  RotateCcw,
 } from "lucide-react";
 
 const translations = {
@@ -70,6 +77,9 @@ const translations = {
     delete: "Delete",
     deleting: "Deleting…",
     deleteConfirm: "Deactivate this shop? It will be hidden from active lists.",
+    restore: "Restore",
+    restoring: "Restoring…",
+    restoreConfirm: "Restore this shop to active lists?",
   },
   my: {
     title: "ဆိုင်များ",
@@ -114,6 +124,9 @@ const translations = {
     deleting: "ဖျက်နေသည်…",
     deleteConfirm:
       "ဤဆိုင်ကို ပိတ်မလား။ အသုံးပြုနေသောစာရင်းမှ ပျောက်သွားမည်။",
+    restore: "ပြန်ဖွင့်ရန်",
+    restoring: "ပြန်ဖွင့်နေသည်…",
+    restoreConfirm: "ဤဆိုင်ကို အသုံးပြုနေသောစာရင်းသို့ ပြန်ထည့်မလား။",
   },
 };
 
@@ -184,7 +197,7 @@ export default function ShopsPage() {
   const [inactiveCount, setInactiveCount] = useState(0);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("All");
+  const [status, setStatus] = useState("Active");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
   const [selectedShop, setSelectedShop] = useState<ApiShop | null>(null);
@@ -196,10 +209,16 @@ export default function ShopsPage() {
   const [createError, setCreateError] = useState("");
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [detailError, setDetailError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
+
+  function applyStatusFilter(nextStatus: string) {
+    setStatus(nextStatus);
+    setCurrentPage(1);
+  }
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -369,7 +388,7 @@ export default function ShopsPage() {
   }
 
   async function handleDeleteShop() {
-    if (!selectedShop || deleting || !selectedShop.is_active) {
+    if (!selectedShop || deleting || restoring || !selectedShop.is_active) {
       return;
     }
 
@@ -383,11 +402,36 @@ export default function ShopsPage() {
     try {
       await deleteShop(selectedShop.id);
       setSelectedShop(null);
+      applyStatusFilter("Active");
       setReloadToken((token) => token + 1);
     } catch (err) {
       setDetailError(getErrorMessage(err));
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function handleRestoreShop() {
+    if (!selectedShop || deleting || restoring || selectedShop.is_active) {
+      return;
+    }
+
+    if (!window.confirm(t.restoreConfirm)) {
+      return;
+    }
+
+    setRestoring(true);
+    setDetailError("");
+
+    try {
+      await restoreShop(selectedShop.id);
+      setSelectedShop(null);
+      applyStatusFilter("Active");
+      setReloadToken((token) => token + 1);
+    } catch (err) {
+      setDetailError(getErrorMessage(err));
+    } finally {
+      setRestoring(false);
     }
   }
 
@@ -425,7 +469,15 @@ export default function ShopsPage() {
           </div>
 
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <div className="rounded-2xl border border-neutral-200 bg-white p-5">
+            <button
+              type="button"
+              onClick={() => applyStatusFilter("All")}
+              className={`rounded-2xl border bg-white p-5 text-left transition hover:border-orange-300 ${
+                status === "All"
+                  ? "border-orange-400 ring-1 ring-orange-200"
+                  : "border-neutral-200"
+              }`}
+            >
               <div className="flex items-center justify-between">
                 <p className="text-sm font-medium text-neutral-600">
                   {t.total}
@@ -435,9 +487,17 @@ export default function ShopsPage() {
               <p className="mt-4 text-2xl font-bold text-neutral-950">
                 {formatMetric(totalCount)}
               </p>
-            </div>
+            </button>
 
-            <div className="rounded-2xl border border-neutral-200 bg-white p-5">
+            <button
+              type="button"
+              onClick={() => applyStatusFilter("Active")}
+              className={`rounded-2xl border bg-white p-5 text-left transition hover:border-green-300 ${
+                status === "Active"
+                  ? "border-green-500 ring-1 ring-green-200"
+                  : "border-neutral-200"
+              }`}
+            >
               <div className="flex items-center justify-between">
                 <p className="text-sm font-medium text-neutral-600">
                   {t.active}
@@ -447,9 +507,17 @@ export default function ShopsPage() {
               <p className="mt-4 text-2xl font-bold text-neutral-950">
                 {formatMetric(activeCount)}
               </p>
-            </div>
+            </button>
 
-            <div className="rounded-2xl border border-neutral-200 bg-white p-5">
+            <button
+              type="button"
+              onClick={() => applyStatusFilter("Inactive")}
+              className={`rounded-2xl border bg-white p-5 text-left transition hover:border-neutral-400 ${
+                status === "Inactive"
+                  ? "border-neutral-500 ring-1 ring-neutral-300"
+                  : "border-neutral-200"
+              }`}
+            >
               <div className="flex items-center justify-between">
                 <p className="text-sm font-medium text-neutral-600">
                   {t.inactive}
@@ -459,13 +527,19 @@ export default function ShopsPage() {
               <p className="mt-4 text-2xl font-bold text-neutral-950">
                 {formatMetric(inactiveCount)}
               </p>
-            </div>
+            </button>
           </section>
 
           <section className="w-full overflow-hidden rounded-2xl border border-neutral-200 bg-white">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 p-5">
               <div>
-                <h2 className="font-bold text-neutral-950">{t.all}</h2>
+                <h2 className="font-bold text-neutral-950">
+                  {status === "Active"
+                    ? t.active
+                    : status === "Inactive"
+                      ? t.inactive
+                      : t.all}
+                </h2>
                 <p className="mt-1 text-xs font-medium text-neutral-500">
                   {loading ? t.loading : `${resultCount} ${t.found}`}
                 </p>
@@ -493,10 +567,7 @@ export default function ShopsPage() {
 
                   <select
                     value={status}
-                    onChange={(e) => {
-                      setStatus(e.target.value);
-                      setCurrentPage(1);
-                    }}
+                    onChange={(e) => applyStatusFilter(e.target.value)}
                     className="bg-transparent py-2.5 text-sm text-neutral-800 outline-none"
                   >
                     <option value="All">{t.allStatus}</option>
@@ -774,17 +845,28 @@ export default function ShopsPage() {
                 <button
                   type="button"
                   onClick={() => void handleDeleteShop()}
-                  disabled={deleting}
+                  disabled={deleting || restoring}
                   className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
                 >
                   <Trash2 size={16} />
                   {deleting ? t.deleting : t.delete}
                 </button>
               ) : null}
+              {canWrite && !selectedShop.is_active ? (
+                <button
+                  type="button"
+                  onClick={() => void handleRestoreShop()}
+                  disabled={deleting || restoring}
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-800 hover:bg-green-100 disabled:opacity-50"
+                >
+                  <RotateCcw size={16} />
+                  {restoring ? t.restoring : t.restore}
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setSelectedShop(null)}
-                disabled={deleting}
+                disabled={deleting || restoring}
                 className="flex-1 rounded-xl bg-neutral-900 px-4 py-3 text-sm font-semibold text-white hover:bg-neutral-800 disabled:opacity-50"
               >
                 {t.close}

@@ -68,7 +68,11 @@ export default function DashboardPage() {
           countOrders({ status: "shipping" }),
           countOrders({ status: "completed" }),
           countDeliveries({ status: "in_transit" }),
-          listOrders({ page: 1, pageSize: 5 }),
+          listOrders({
+            page: 1,
+            pageSize: 5,
+            excludeStatus: "cancelled",
+          }),
         ]);
 
         if (cancelled) {
