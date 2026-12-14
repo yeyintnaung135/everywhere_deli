@@ -7,6 +7,8 @@ import {
 } from "@/lib/tokens";
 import type { ApiUser, TokenPair } from "@/lib/types";
 
+let refreshInFlight: Promise<TokenPair | null> | null = null;
+
 export async function login(
   username: string,
   password: string,
@@ -23,29 +25,42 @@ export async function login(
 }
 
 export async function refresh(): Promise<TokenPair | null> {
-  const refreshToken = getRefreshToken();
-
-  if (!refreshToken) {
-    return null;
+  if (refreshInFlight) {
+    return refreshInFlight;
   }
 
-  try {
-    const { data } = await api<TokenPair>("/auth/refresh/", {
-      method: "POST",
-      auth: false,
-      skipRefresh: true,
-      json: { refresh: refreshToken },
-    });
+  refreshInFlight = (async () => {
+    const refreshToken = getRefreshToken();
 
-    setTokenPair(data.access, data.refresh ?? refreshToken);
-    return {
-      access: data.access,
-      refresh: data.refresh ?? refreshToken,
-    };
-  } catch {
-    clearTokens();
-    return null;
-  }
+    if (!refreshToken) {
+      return null;
+    }
+
+    try {
+      const { data } = await api<TokenPair>("/auth/refresh/", {
+        method: "POST",
+        auth: false,
+        skipRefresh: true,
+        json: { refresh: refreshToken },
+      });
+
+      setTokenPair(data.access, data.refresh ?? refreshToken);
+      return {
+        access: data.access,
+        refresh: data.refresh ?? refreshToken,
+      };
+    } catch {
+      // Avoid wiping a rotated pair if a concurrent refresh already succeeded.
+      if (getRefreshToken() === refreshToken) {
+        clearTokens();
+      }
+      return null;
+    }
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+
+  return refreshInFlight;
 }
 
 export async function logout(): Promise<void> {

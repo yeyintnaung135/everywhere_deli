@@ -1,9 +1,4 @@
-import {
-  clearTokens,
-  getAccessToken,
-  getRefreshToken,
-  setTokenPair,
-} from "@/lib/tokens";
+import { clearTokens, getAccessToken } from "@/lib/tokens";
 
 export type ApiEnvelope<T> = {
   success: boolean;
@@ -45,7 +40,6 @@ type ApiOptions = RequestInit & {
 type SessionExpiredHandler = () => void;
 
 let sessionExpiredHandler: SessionExpiredHandler | null = null;
-let refreshInFlight: Promise<boolean> | null = null;
 
 export function setSessionExpiredHandler(
   handler: SessionExpiredHandler | null,
@@ -85,52 +79,10 @@ async function parseEnvelope(
 }
 
 async function refreshAccessToken(): Promise<boolean> {
-  if (refreshInFlight) {
-    return refreshInFlight;
-  }
-
-  refreshInFlight = (async () => {
-    const refresh = getRefreshToken();
-
-    if (!refresh) {
-      return false;
-    }
-
-    try {
-      const response = await fetch(buildUrl("/auth/refresh/"), {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ refresh }),
-      });
-
-      const envelope = await parseEnvelope(response);
-
-      if (!response.ok || !envelope?.success) {
-        clearTokens();
-        return false;
-      }
-
-      const data = envelope.data as { access?: string; refresh?: string };
-
-      if (!data.access) {
-        clearTokens();
-        return false;
-      }
-
-      setTokenPair(data.access, data.refresh ?? refresh);
-      return true;
-    } catch {
-      clearTokens();
-      return false;
-    }
-  })().finally(() => {
-    refreshInFlight = null;
-  });
-
-  return refreshInFlight;
+  // Dynamic import avoids a static cycle: auth.ts imports api from this module.
+  const { refresh } = await import("@/lib/auth");
+  const tokens = await refresh();
+  return tokens !== null;
 }
 
 function notifySessionExpired(): void {
