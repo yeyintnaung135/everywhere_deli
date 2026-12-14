@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+﻿import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -190,7 +190,7 @@ describe("PaymentsPage", () => {
     await screen.findByText("ED-1001");
 
     await user.type(
-      screen.getByPlaceholderText("အလုပ်၊ ကိုးကား၊ မှတ်ချက်ရှာရန်..."),
+      screen.getByPlaceholderText("အော်ဒါ၊ ကိုးကား၊ မှတ်ချက်ရှာရန်..."),
       "ED-1002",
     );
 

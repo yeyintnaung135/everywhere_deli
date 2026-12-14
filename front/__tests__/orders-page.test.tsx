@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+﻿import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -420,7 +420,7 @@ describe("OrdersPage", () => {
     );
 
     expect(
-      await screen.findByText("ပို့ဆောင်မှုအလုပ်မတွေ့ပါ"),
+      await screen.findByText("ပို့ဆောင်မှုအော်ဒါမတွေ့ပါ"),
     ).toBeInTheDocument();
   });
 
@@ -433,7 +433,7 @@ describe("OrdersPage", () => {
     await user.click(screen.getByRole("button", { name: "View ORD-1024" }));
 
     expect(
-      await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
     ).toBeInTheDocument();
     expect(screen.getByDisplayValue("09 123456789")).toBeInTheDocument();
     expect(screen.getByDisplayValue("09 111")).toBeInTheDocument();
@@ -443,7 +443,7 @@ describe("OrdersPage", () => {
     await user.click(screen.getByRole("button", { name: "Close" }));
 
     expect(
-      screen.queryByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+      screen.queryByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
     ).not.toBeInTheDocument();
   });
 
@@ -508,7 +508,7 @@ describe("OrdersPage", () => {
 
     await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
     expect(
-      await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
     ).toBeInTheDocument();
 
     await user.click(
@@ -543,11 +543,11 @@ describe("OrdersPage", () => {
 
     await user.click(screen.getByRole("button", { name: "View ORD-1024" }));
     expect(
-      await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
     ).toBeInTheDocument();
 
     const dialog = screen.getByRole("heading", {
-      name: "အလုပ်အချက်အလက်",
+      name: "အော်ဒါအချက်အလက်",
     }).parentElement?.parentElement as HTMLElement;
 
     const settlementSave = within(dialog).getByRole("button", {
@@ -584,10 +584,10 @@ describe("OrdersPage", () => {
     renderWithLanguage(<OrdersPage />);
     await screen.findByText("ORD-1024");
 
-    await user.click(screen.getByRole("button", { name: "အလုပ်အသစ်" }));
+    await user.click(screen.getByRole("button", { name: "အော်ဒါအသစ်" }));
 
     const dialog = screen.getByRole("heading", {
-      name: "ပို့ဆောင်မှုအလုပ်အသစ်",
+      name: "ပို့ဆောင်မှုအော်ဒါအသစ်",
     }).parentElement?.parentElement as HTMLElement;
 
     await user.selectOptions(
@@ -616,7 +616,7 @@ describe("OrdersPage", () => {
     await user.type(amountInputs[1], "4500");
 
     await user.click(
-      within(dialog).getByRole("button", { name: "အလုပ်ဖန်တီးရန်" }),
+      within(dialog).getByRole("button", { name: "အော်ဒါဖန်တီးရန်" }),
     );
 
     await waitFor(() => {
@@ -661,7 +661,7 @@ describe("OrdersPage", () => {
 
     await user.click(screen.getByRole("button", { name: "View ORD-1024" }));
     expect(
-      await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
     ).toBeInTheDocument();
 
     const statusSelect = screen.getByLabelText("အခြေအနေပြောင်းရန်");
@@ -671,9 +671,9 @@ describe("OrdersPage", () => {
     await user.clear(nameInput);
     await user.type(nameInput, "Updated Name");
 
-    await user.click(screen.getByRole("button", { name: "အလုပ်သိမ်းရန်" }));
+    await user.click(screen.getByRole("button", { name: "အော်ဒါသိမ်းရန်" }));
     expect(
-      await screen.findByRole("heading", { name: "အလုပ်ပယ်ဖျက်မလား။" }),
+      await screen.findByRole("heading", { name: "အော်ဒါပယ်ဖျက်မလား။" }),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "ပယ်ဖျက်မည်" }));
@@ -699,12 +699,12 @@ describe("OrdersPage", () => {
 
     await user.click(screen.getByRole("button", { name: "View ORD-1024" }));
     expect(
-      await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "ဖျက်ရန်" }));
     expect(
-      await screen.findByRole("heading", { name: "အလုပ်ပယ်ဖျက်မလား။" }),
+      await screen.findByRole("heading", { name: "အော်ဒါပယ်ဖျက်မလား။" }),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "ပယ်ဖျက်မည်" }));
@@ -714,7 +714,7 @@ describe("OrdersPage", () => {
     });
     await waitFor(() => {
       expect(
-        screen.queryByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+        screen.queryByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
       ).not.toBeInTheDocument();
     });
   });
@@ -729,14 +729,14 @@ describe("OrdersPage", () => {
 
     await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
     expect(
-      await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
     ).toBeInTheDocument();
 
     expect(
       screen.queryByLabelText("အခြေအနေပြောင်းရန်"),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "အလုပ်သိမ်းရန်" }),
+      screen.queryByRole("button", { name: "အော်ဒါသိမ်းရန်" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("Su Su")).toBeInTheDocument();
   });
@@ -747,10 +747,10 @@ describe("OrdersPage", () => {
     renderWithLanguage(<OrdersPage />);
     await screen.findByText("ORD-1024");
 
-    await user.click(screen.getByRole("button", { name: "အလုပ်အသစ်" }));
+    await user.click(screen.getByRole("button", { name: "အော်ဒါအသစ်" }));
 
     const dialog = screen.getByRole("heading", {
-      name: "ပို့ဆောင်မှုအလုပ်အသစ်",
+      name: "ပို့ဆောင်မှုအော်ဒါအသစ်",
     }).parentElement?.parentElement as HTMLElement;
 
     await user.selectOptions(
@@ -788,7 +788,7 @@ describe("OrdersPage", () => {
     await user.type(amountInputs[1], "500");
 
     await user.click(
-      within(dialog).getByRole("button", { name: "အလုပ်ဖန်တီးရန်" }),
+      within(dialog).getByRole("button", { name: "အော်ဒါဖန်တီးရန်" }),
     );
 
     await waitFor(() => {
@@ -808,7 +808,7 @@ describe("OrdersPage", () => {
 
     await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
     expect(
-      await screen.findByRole("heading", { name: "အလုပ်အချက်အလက်" }),
+      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
     ).toBeInTheDocument();
 
     expect(screen.getByText("ပါဆယ်ပုံ မတွဲရသေးပါ။")).toBeInTheDocument();
