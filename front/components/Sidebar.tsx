@@ -21,6 +21,7 @@ import Image from "next/image";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import InstallAppButton from "@/components/pwa/InstallAppButton";
+import { navHrefWithStoredDateRange } from "@/lib/dateRange";
 
 const navigation = [
   { key: "dashboard", href: "/", icon: LayoutDashboard },
@@ -144,11 +145,12 @@ export default function Sidebar() {
               const active =
                 pathname === item.href ||
                 (item.href !== "/" && pathname.startsWith(`${item.href}/`));
+              const href = navHrefWithStoredDateRange(item.href);
 
               return (
                 <Link
                   key={item.href}
-                  href={item.href}
+                  href={href}
                   onClick={() => setMobileOpen(false)}
                   className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${
                     active

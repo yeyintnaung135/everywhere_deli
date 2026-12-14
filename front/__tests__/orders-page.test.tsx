@@ -131,6 +131,7 @@ const apiOrders: ApiOrder[] = [
 const listOrders = vi.fn();
 const createOrder = vi.fn();
 const countOrders = vi.fn();
+const getOrderStats = vi.fn();
 const getOrderDetail = vi.fn();
 const updateOrder = vi.fn();
 const updateOrderStatus = vi.fn();
@@ -177,6 +178,7 @@ vi.mock("@/lib/orders", async () => {
     listOrders: (...args: unknown[]) => listOrders(...args),
     createOrder: (...args: unknown[]) => createOrder(...args),
     countOrders: (...args: unknown[]) => countOrders(...args),
+    getOrderStats: (...args: unknown[]) => getOrderStats(...args),
     getOrderDetail: (...args: unknown[]) => getOrderDetail(...args),
     updateOrder: (...args: unknown[]) => updateOrder(...args),
     updateOrderStatus: (...args: unknown[]) => updateOrderStatus(...args),
@@ -254,6 +256,7 @@ describe("OrdersPage", () => {
     listOrders.mockReset();
     createOrder.mockReset();
     countOrders.mockReset();
+    getOrderStats.mockReset();
     getOrderDetail.mockReset();
     updateOrder.mockReset();
     updateOrderStatus.mockReset();
@@ -270,6 +273,12 @@ describe("OrdersPage", () => {
     countOrders.mockImplementation(async (params = {}) => {
       const { meta } = filterOrders({ ...params, page: 1, pageSize: 1 });
       return meta.count;
+    });
+
+    getOrderStats.mockResolvedValue({
+      total_revenue: "0.00",
+      outstanding_debt: "0.00",
+      total_collect_amount: "125000.00",
     });
 
     getOrderDetail.mockImplementation(async (id: number) => findApiOrder(id));
@@ -380,6 +389,14 @@ describe("OrdersPage", () => {
         expect.objectContaining({
           status: null,
           excludeStatus: "cancelled",
+          createdFrom: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+          createdTo: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        }),
+      );
+      expect(getOrderStats).toHaveBeenCalledWith(
+        expect.objectContaining({
+          createdFrom: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+          createdTo: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
         }),
       );
     });

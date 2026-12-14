@@ -19,6 +19,8 @@ export type ListOrdersParams = {
   shop?: number | null;
   paymentType?: ApiOrderPaymentType | null;
   fulfillmentChannel?: ApiFulfillmentChannel | null;
+  createdFrom?: string | null;
+  createdTo?: string | null;
 };
 
 export type ListOrdersResult = {
@@ -205,6 +207,16 @@ function buildOrdersQuery(params: ListOrdersParams): string {
 
   if (params.fulfillmentChannel) {
     query.set("fulfillment_channel", params.fulfillmentChannel);
+  }
+
+  const createdFrom = params.createdFrom?.trim();
+  if (createdFrom) {
+    query.set("created_from", createdFrom);
+  }
+
+  const createdTo = params.createdTo?.trim();
+  if (createdTo) {
+    query.set("created_to", createdTo);
   }
 
   const qs = query.toString();
@@ -429,9 +441,29 @@ export async function countOrders(
 export type OrderStats = {
   total_revenue: string;
   outstanding_debt: string;
+  total_collect_amount: string;
 };
 
-export async function getOrderStats(): Promise<OrderStats> {
-  const { data } = await api<OrderStats>("/orders/stats/");
+export type OrderStatsParams = {
+  createdFrom?: string | null;
+  createdTo?: string | null;
+};
+
+export async function getOrderStats(
+  params: OrderStatsParams = {},
+): Promise<OrderStats> {
+  const query = new URLSearchParams();
+  const createdFrom = params.createdFrom?.trim();
+  if (createdFrom) {
+    query.set("created_from", createdFrom);
+  }
+  const createdTo = params.createdTo?.trim();
+  if (createdTo) {
+    query.set("created_to", createdTo);
+  }
+  const qs = query.toString();
+  const { data } = await api<OrderStats>(
+    qs ? `/orders/stats/?${qs}` : "/orders/stats/",
+  );
   return data;
 }

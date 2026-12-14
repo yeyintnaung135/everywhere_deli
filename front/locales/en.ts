@@ -25,6 +25,9 @@ const en = {
     customer: "Customer",
     payment: "Payment",
     all: "All",
+    dateFrom: "From",
+    dateTo: "To",
+    results: "Results",
   },
 
   dashboard: {

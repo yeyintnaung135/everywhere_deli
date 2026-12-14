@@ -69,6 +69,16 @@ DELIVERY_QUERY_PARAMS = [
     ),
     OpenApiParameter("order", int, description="Filter by order id."),
     OpenApiParameter("tracking_number", str, description="Filter by tracking number contains."),
+    OpenApiParameter(
+        "created_from",
+        str,
+        description="Include deliveries created on or after this date (YYYY-MM-DD).",
+    ),
+    OpenApiParameter(
+        "created_to",
+        str,
+        description="Include deliveries created on or before this date (YYYY-MM-DD).",
+    ),
     OpenApiParameter("page", int, description="Page number."),
     OpenApiParameter("page_size", int, description="Page size, max 100."),
 ]

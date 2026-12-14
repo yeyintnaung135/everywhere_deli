@@ -10,10 +10,13 @@ import {
 } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import DateRangeFilter from "@/components/DateRangeFilter";
 import Sidebar from "@/components/Sidebar";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ApiError } from "@/lib/api";
+import { formatDateRangeLabel } from "@/lib/dateRange";
+import { usePersistedDateRange } from "@/lib/usePersistedDateRange";
 import {
   clearFieldError,
   fieldErrorClass,
@@ -27,6 +30,7 @@ import {
   createOrder,
   deleteOrderParcelPhoto,
   getOrderDetail,
+  getOrderStats,
   isAllowedParcelPhoto,
   listOrders,
   MAX_PARCEL_PHOTO_BYTES,
@@ -397,16 +401,26 @@ export default function OrdersPage() {
 }
 
 function OrdersPageContent() {
-  const { language } = useLanguage();
+  const { language, t: globalT } = useLanguage();
   const { canWrite, user } = useAuth();
   const searchParams = useSearchParams();
   const canEditOrder = user?.role === "admin";
   const t = translations[language];
+  const {
+    createdFrom,
+    createdTo,
+    setCreatedFrom,
+    setCreatedTo,
+    ready: dateReady,
+  } = usePersistedDateRange();
 
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [resultCount, setResultCount] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
+  const [totalCollectAmount, setTotalCollectAmount] = useState<number | null>(
+    null,
+  );
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState(() =>
@@ -500,6 +514,22 @@ function OrdersPageContent() {
     return original + fee;
   }, [createOriginalAmount, createDeliveryFee]);
 
+  const dateRangeLabel = useMemo(
+    () =>
+      formatDateRangeLabel(createdFrom, createdTo, {
+        from: globalT.common.dateFrom,
+        to: globalT.common.dateTo,
+        results: globalT.common.results,
+      }),
+    [
+      createdFrom,
+      createdTo,
+      globalT.common.dateFrom,
+      globalT.common.dateTo,
+      globalT.common.results,
+    ],
+  );
+
   const statusQuery = searchParams.get("status");
 
   useEffect(() => {
@@ -522,16 +552,26 @@ function OrdersPageContent() {
   }, [searchInput, search]);
 
   const loadStats = useCallback(async () => {
-    const [total, pending] = await Promise.all([
-      countOrders({ excludeStatus: "cancelled" }),
-      countOrders({ status: "pending" }),
+    const dateParams = {
+      createdFrom: createdFrom || null,
+      createdTo: createdTo || null,
+    };
+    const [total, pending, stats] = await Promise.all([
+      countOrders({ excludeStatus: "cancelled", ...dateParams }),
+      countOrders({ status: "pending", ...dateParams }),
+      getOrderStats(dateParams),
     ]);
 
     setTotalCount(total);
     setPendingCount(pending);
-  }, []);
+    setTotalCollectAmount(Number(stats.total_collect_amount) || 0);
+  }, [createdFrom, createdTo]);
 
   useEffect(() => {
+    if (!dateReady) {
+      return;
+    }
+
     let cancelled = false;
 
     async function loadSummary() {
@@ -549,9 +589,13 @@ function OrdersPageContent() {
     return () => {
       cancelled = true;
     };
-  }, [loadStats, reloadToken]);
+  }, [loadStats, reloadToken, dateReady]);
 
   useEffect(() => {
+    if (!dateReady) {
+      return;
+    }
+
     let cancelled = false;
 
     async function load() {
@@ -566,6 +610,8 @@ function OrdersPageContent() {
           search,
           status: apiStatus,
           excludeStatus: apiStatus ? null : "cancelled",
+          createdFrom: createdFrom || null,
+          createdTo: createdTo || null,
         });
 
         if (cancelled) {
@@ -597,7 +643,17 @@ function OrdersPageContent() {
     return () => {
       cancelled = true;
     };
-  }, [currentPage, pageSize, search, status, reloadToken]);
+  }, [
+    currentPage,
+    pageSize,
+    search,
+    status,
+    createdFrom,
+    createdTo,
+    reloadToken,
+    language,
+    dateReady,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(resultCount / pageSize) || 1);
   const startItem = resultCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
@@ -1290,7 +1346,7 @@ function OrdersPageContent() {
       <main className="min-h-screen min-w-0 flex-1 bg-[#f8f9fb] p-5 pt-20 md:p-8 md:pt-8">
         <div className="w-full space-y-7">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
+            <div className="min-w-0">
               <div className="mb-2 text-sm font-medium text-neutral-500">
                 <Link href="/" className="hover:text-orange-600">
                   {t.dashboard}
@@ -1299,21 +1355,47 @@ function OrdersPageContent() {
                 <span className="text-neutral-800">{t.title}</span>
               </div>
 
-              <h1 className="text-2xl font-bold text-neutral-950">{t.title}</h1>
+              <div className="flex flex-wrap items-baseline gap-3">
+                <h1 className="text-2xl font-bold text-neutral-950">
+                  {t.title}
+                </h1>
+                {dateRangeLabel ? (
+                  <span className="text-lg font-bold text-orange-600">
+                    {dateRangeLabel}
+                  </span>
+                ) : null}
+              </div>
 
               <p className="mt-1 text-sm text-neutral-600">{t.description}</p>
             </div>
 
-            {canWrite && (
-              <button
-                type="button"
-                onClick={() => void openCreate()}
-                className="flex items-center gap-2 rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-600"
-              >
-                <Plus size={18} />
-                {t.create}
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-3">
+              <DateRangeFilter
+                createdFrom={createdFrom}
+                createdTo={createdTo}
+                fromLabel={globalT.common.dateFrom}
+                toLabel={globalT.common.dateTo}
+                onCreatedFromChange={(value) => {
+                  setCreatedFrom(value);
+                  setCurrentPage(1);
+                }}
+                onCreatedToChange={(value) => {
+                  setCreatedTo(value);
+                  setCurrentPage(1);
+                }}
+              />
+
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => void openCreate()}
+                  className="flex items-center gap-2 rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-600"
+                >
+                  <Plus size={18} />
+                  {t.create}
+                </button>
+              )}
+            </div>
           </div>
 
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -1338,7 +1420,9 @@ function OrdersPageContent() {
                 {t.revenue}
               </p>
               <p className="mt-3 text-2xl font-bold text-neutral-950">
-                —
+                {totalCollectAmount == null
+                  ? "—"
+                  : formatMoney(totalCollectAmount)}
                 <span className="ml-2 text-sm font-semibold text-neutral-600">
                   MMK
                 </span>

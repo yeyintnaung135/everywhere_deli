@@ -105,6 +105,7 @@ describe("DashboardPage", () => {
     getOrderStats.mockResolvedValue({
       total_revenue: "4500.00",
       outstanding_debt: "12500.00",
+      total_collect_amount: "20000.00",
     });
 
     listOrders.mockResolvedValue({
@@ -139,13 +140,21 @@ describe("DashboardPage", () => {
           page: 1,
           pageSize: 5,
           excludeStatus: "cancelled",
+          createdFrom: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+          createdTo: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
         }),
       );
     });
+    expect(getOrderStats).toHaveBeenCalledWith(
+      expect.objectContaining({
+        createdFrom: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        createdTo: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      }),
+    );
 
     expect(
       screen.getByRole("link", { name: "အားလုံးကြည့်ရန်" }),
-    ).toHaveAttribute("href", "/orders");
+    ).toHaveAttribute("href", expect.stringMatching(/^\/orders\?/));
   });
 
   it("links overview stats cards to the orders list", async () => {
@@ -155,15 +164,18 @@ describe("DashboardPage", () => {
 
     expect(
       screen.getByRole("link", { name: /အော်ဒါစုစုပေါင်း/i }),
-    ).toHaveAttribute("href", "/orders");
+    ).toHaveAttribute("href", expect.stringMatching(/^\/orders\?/));
     expect(
       screen.getByRole("link", { name: /စောင့်ဆိုင်းနေသောအော်ဒါ/i }),
-    ).toHaveAttribute("href", "/orders?status=Pending");
+    ).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/orders\?.*status=Pending/),
+    );
     expect(
       screen.getByRole("link", { name: /စုစုပေါင်းဝင်ငွေ/i }),
-    ).toHaveAttribute("href", "/orders");
+    ).toHaveAttribute("href", expect.stringMatching(/^\/orders\?/));
     expect(
       screen.getByRole("link", { name: /ကျန်ရှိသောအကြွေး/i }),
-    ).toHaveAttribute("href", "/orders");
+    ).toHaveAttribute("href", expect.stringMatching(/^\/orders\?/));
   });
 });

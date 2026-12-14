@@ -583,6 +583,13 @@ class OrderStatsSerializer(serializers.Serializer):
             "(excluding completed and cancelled)."
         ),
     )
+    total_collect_amount = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        help_text=(
+            "Sum of collect amounts (total_amount) for all non-cancelled orders."
+        ),
+    )
 
 
 class OrderStatsSuccessSerializer(serializers.Serializer):

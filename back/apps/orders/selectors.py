@@ -90,16 +90,28 @@ def get_order(order_id):
     return annotated_orders().filter(pk=order_id).first()
 
 
-def cash_delivery_revenue():
+def _filter_created_range(queryset, *, created_from=None, created_to=None):
+    if created_from is not None:
+        queryset = queryset.filter(created_at__date__gte=created_from)
+    if created_to is not None:
+        queryset = queryset.filter(created_at__date__lte=created_to)
+    return queryset
+
+
+def cash_delivery_revenue(*, created_from=None, created_to=None):
     """
     Total Revenue: sum of delivery fees for non-cancelled orders that have
     at least one completed Cash payment.
     """
     order_ids = (
-        Order.objects.filter(
-            ~Q(status=OrderStatus.CANCELLED),
-            payments__status=PaymentStatus.COMPLETED,
-            payments__method=PaymentMethod.CASH,
+        _filter_created_range(
+            Order.objects.filter(
+                ~Q(status=OrderStatus.CANCELLED),
+                payments__status=PaymentStatus.COMPLETED,
+                payments__method=PaymentMethod.CASH,
+            ),
+            created_from=created_from,
+            created_to=created_to,
         )
         .values_list("id", flat=True)
         .distinct()
@@ -110,15 +122,33 @@ def cash_delivery_revenue():
     return total or ZERO
 
 
-def outstanding_debt():
+def outstanding_debt(*, created_from=None, created_to=None):
     """
     Outstanding Debt: sum of collect amounts (total_amount) for orders
     that are not yet delivered (not completed or cancelled).
     """
     total = (
-        Order.objects.exclude(
-            status__in=[OrderStatus.COMPLETED, OrderStatus.CANCELLED],
-        )
-        .aggregate(total=Sum("total_amount"))["total"]
+        _filter_created_range(
+            Order.objects.exclude(
+                status__in=[OrderStatus.COMPLETED, OrderStatus.CANCELLED],
+            ),
+            created_from=created_from,
+            created_to=created_to,
+        ).aggregate(total=Sum("total_amount"))["total"]
+    )
+    return total or ZERO
+
+
+def total_collect_amount(*, created_from=None, created_to=None):
+    """
+    Total Collect Amount: sum of collect amounts (total_amount) for
+    non-cancelled orders.
+    """
+    total = (
+        _filter_created_range(
+            Order.objects.exclude(status=OrderStatus.CANCELLED),
+            created_from=created_from,
+            created_to=created_to,
+        ).aggregate(total=Sum("total_amount"))["total"]
     )
     return total or ZERO

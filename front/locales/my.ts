@@ -25,6 +25,9 @@ const my = {
     customer: "ဖောက်သည်",
     payment: "ငွေပေးချေမှု",
     all: "အားလုံး",
+    dateFrom: "မှ",
+    dateTo: "ထိ",
+    results: "ရလဒ်များ",
   },
 
   dashboard: {

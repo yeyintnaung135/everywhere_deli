@@ -107,3 +107,16 @@ def clean_search(value, *, max_length: int = 100) -> str:
 def get_search_param(query_params, *, max_length: int = 100) -> str:
     """Read `search` from query params and reject oversized payloads with 400."""
     return clean_search(query_params.get("search"), max_length=max_length)
+
+
+def get_optional_date_param(query_params, name: str):
+    """Read an optional YYYY-MM-DD query param; blank means unset."""
+    from datetime import date
+
+    raw = query_params.get(name)
+    if raw in (None, ""):
+        return None
+    try:
+        return date.fromisoformat(str(raw))
+    except ValueError as exc:
+        raise ValidationError({name: ["Enter a valid date (YYYY-MM-DD)."]}) from exc

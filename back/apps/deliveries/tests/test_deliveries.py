@@ -59,6 +59,7 @@ class DeliveryAPITests(TestCase):
                 "customer": self.customer.id,
                 "items": [{"product": self.product.id, "quantity": "2.00"}],
                 "delivery_fee": "2000.00",
+                "delivery_date": "2026-12-15",
             },
             format="json",
         )
@@ -187,6 +188,32 @@ class DeliveryAPITests(TestCase):
         paged = self.client.get("/api/v1/deliveries/", {"page_size": 1})
         self.assertEqual(len(paged.data["data"]), 1)
         self.assertEqual(paged.data["meta"]["page_size"], 1)
+
+    def test_list_filter_by_created_date_range(self):
+        from datetime import datetime, timezone
+
+        first_order = self._create_order()
+        second_order = self._create_order()
+        first = self._assign_delivery(first_order, tracking_number="RYL-OLD")
+        second = self._assign_delivery(second_order, tracking_number="RYL-NEW")
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 201)
+
+        Delivery.objects.filter(pk=first.data["data"]["id"]).update(
+            created_at=datetime(2026, 11, 15, 12, 0, tzinfo=timezone.utc),
+        )
+        Delivery.objects.filter(pk=second.data["data"]["id"]).update(
+            created_at=datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc),
+        )
+
+        listed = self.client.get(
+            "/api/v1/deliveries/",
+            {"created_from": "2026-12-01", "created_to": "2026-12-31"},
+        )
+        self.assertEqual(listed.status_code, 200)
+        ids = {row["id"] for row in listed.data["data"]}
+        self.assertIn(second.data["data"]["id"], ids)
+        self.assertNotIn(first.data["data"]["id"], ids)
 
     def test_partial_provider_payment_and_royal_aya_pay(self):
         order = self._create_order()

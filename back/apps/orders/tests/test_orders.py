@@ -468,6 +468,77 @@ class OrderAPITests(TestCase):
             + Decimal(shipping.data["data"]["total_amount"]),
         )
 
+    def test_order_stats_total_collect_amount_excludes_cancelled(self):
+        self._auth("admin_user")
+        active = self._create_courier_job(total_amount="10000.00")
+        completed = self._create_courier_job(total_amount="20000.00")
+        cancelled = self._create_courier_job(total_amount="40000.00")
+        self.assertEqual(active.status_code, 201)
+        self.assertEqual(completed.status_code, 201)
+        self.assertEqual(cancelled.status_code, 201)
+
+        done_id = completed.data["data"]["id"]
+        cancel_id = cancelled.data["data"]["id"]
+        self.assertEqual(
+            self.client.post(
+                f"/api/v1/orders/{done_id}/status/",
+                {"status": "completed"},
+                format="json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/api/v1/orders/{cancel_id}/status/",
+                {"status": "cancelled"},
+                format="json",
+            ).status_code,
+            200,
+        )
+
+        stats = self.client.get("/api/v1/orders/stats/")
+        self.assertEqual(stats.status_code, 200)
+        self.assertEqual(
+            Decimal(stats.data["data"]["total_collect_amount"]),
+            Decimal(active.data["data"]["total_amount"])
+            + Decimal(completed.data["data"]["total_amount"]),
+        )
+
+    def test_list_and_stats_filter_by_created_date_range(self):
+        from datetime import datetime, timezone
+
+        self._auth("admin_user")
+        nov = self._create_courier_job(total_amount="10000.00")
+        dec = self._create_courier_job(total_amount="20000.00")
+        self.assertEqual(nov.status_code, 201)
+        self.assertEqual(dec.status_code, 201)
+
+        Order.objects.filter(pk=nov.data["data"]["id"]).update(
+            created_at=datetime(2026, 11, 15, 12, 0, tzinfo=timezone.utc),
+        )
+        Order.objects.filter(pk=dec.data["data"]["id"]).update(
+            created_at=datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc),
+        )
+
+        listed = self.client.get(
+            "/api/v1/orders/",
+            {"created_from": "2026-12-01", "created_to": "2026-12-31"},
+        )
+        self.assertEqual(listed.status_code, 200)
+        ids = {row["id"] for row in listed.data["data"]}
+        self.assertIn(dec.data["data"]["id"], ids)
+        self.assertNotIn(nov.data["data"]["id"], ids)
+
+        stats = self.client.get(
+            "/api/v1/orders/stats/",
+            {"created_from": "2026-12-01", "created_to": "2026-12-31"},
+        )
+        self.assertEqual(stats.status_code, 200)
+        self.assertEqual(
+            Decimal(stats.data["data"]["total_collect_amount"]),
+            Decimal(dec.data["data"]["total_amount"]),
+        )
+
     def test_status_can_change_to_any_value(self):
         self._auth("admin_user")
         created = self._create_courier_job()

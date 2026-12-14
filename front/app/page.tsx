@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ShoppingCart,
@@ -14,11 +14,14 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
+import DateRangeFilter from "@/components/DateRangeFilter";
 import Sidebar from "@/components/Sidebar";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
+import { buildOrdersHref, formatDateRangeLabel } from "@/lib/dateRange";
 import { countDeliveries } from "@/lib/deliveries";
 import { countOrders, getOrderStats, listOrders } from "@/lib/orders";
+import { usePersistedDateRange } from "@/lib/usePersistedDateRange";
 import {
   displayInitials,
   displayName,
@@ -44,8 +47,29 @@ function formatMoney(value: number | null): string {
 }
 
 export default function DashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen w-full items-center justify-center bg-[#f8f9fb] text-sm text-neutral-500">
+          Loading...
+        </div>
+      }
+    >
+      <DashboardPageContent />
+    </Suspense>
+  );
+}
+
+function DashboardPageContent() {
   const { user, canWrite } = useAuth();
   const { t } = useLanguage();
+  const {
+    createdFrom,
+    createdTo,
+    setCreatedFrom,
+    setCreatedTo,
+    ready: dateReady,
+  } = usePersistedDateRange();
   const [totalOrders, setTotalOrders] = useState<number | null>(null);
   const [pendingOrders, setPendingOrders] = useState<number | null>(null);
   const [shippingOrders, setShippingOrders] = useState<number | null>(null);
@@ -57,8 +81,39 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const dateRangeLabel = useMemo(
+    () =>
+      formatDateRangeLabel(createdFrom, createdTo, {
+        from: t.common.dateFrom,
+        to: t.common.dateTo,
+        results: t.common.results,
+      }),
+    [createdFrom, createdTo, t.common.dateFrom, t.common.dateTo, t.common.results],
+  );
+  const ordersHref = useMemo(
+    () => buildOrdersHref({ createdFrom, createdTo }),
+    [createdFrom, createdTo],
+  );
+  const pendingOrdersHref = useMemo(
+    () =>
+      buildOrdersHref({
+        createdFrom,
+        createdTo,
+        status: "Pending",
+      }),
+    [createdFrom, createdTo],
+  );
+
   useEffect(() => {
+    if (!dateReady) {
+      return;
+    }
+
     let cancelled = false;
+    const dateParams = {
+      createdFrom: createdFrom || null,
+      createdTo: createdTo || null,
+    };
 
     async function load() {
       setLoading(true);
@@ -67,17 +122,18 @@ export default function DashboardPage() {
       try {
         const [total, pending, shipping, completed, inTransit, recent, stats] =
           await Promise.all([
-            countOrders({ excludeStatus: "cancelled" }),
-            countOrders({ status: "pending" }),
-            countOrders({ status: "shipping" }),
-            countOrders({ status: "completed" }),
-            countDeliveries({ status: "in_transit" }),
+            countOrders({ excludeStatus: "cancelled", ...dateParams }),
+            countOrders({ status: "pending", ...dateParams }),
+            countOrders({ status: "shipping", ...dateParams }),
+            countOrders({ status: "completed", ...dateParams }),
+            countDeliveries({ status: "in_transit", ...dateParams }),
             listOrders({
               page: 1,
               pageSize: 5,
               excludeStatus: "cancelled",
+              ...dateParams,
             }),
-            getOrderStats(),
+            getOrderStats(dateParams),
           ]);
 
         if (cancelled) {
@@ -113,7 +169,7 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [createdFrom, createdTo, dateReady]);
 
   const welcomeName = user ? displayName(user) : "Administrator";
   const initials = user ? displayInitials(user) : "AD";
@@ -148,28 +204,28 @@ export default function DashboardPage() {
       value: formatCount(totalOrders),
       icon: ShoppingCart,
       showMmk: false,
-      href: "/orders",
+      href: ordersHref,
     },
     {
       title: t.dashboard.pendingOrders,
       value: formatCount(pendingOrders),
       icon: Clock,
       showMmk: false,
-      href: "/orders?status=Pending",
+      href: pendingOrdersHref,
     },
     {
       title: t.dashboard.totalRevenue,
       value: formatMoney(totalRevenue),
       icon: Wallet,
       showMmk: true,
-      href: "/orders",
+      href: ordersHref,
     },
     {
       title: t.dashboard.outstandingDebt,
       value: formatMoney(outstandingDebt),
       icon: Package,
       showMmk: true,
-      href: "/orders",
+      href: ordersHref,
     },
   ];
 
@@ -226,10 +282,17 @@ export default function DashboardPage() {
 
         <div className="space-y-7 p-5 md:p-8">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">
-                {t.dashboard.overview}
-              </h1>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-baseline gap-3">
+                <h1 className="text-2xl font-bold tracking-tight">
+                  {t.dashboard.overview}
+                </h1>
+                {dateRangeLabel ? (
+                  <span className="text-lg font-bold text-orange-600">
+                    {dateRangeLabel}
+                  </span>
+                ) : null}
+              </div>
               <p className="mt-1 text-sm text-neutral-500">
                 {t.dashboard.overviewHint}
               </p>
@@ -238,15 +301,26 @@ export default function DashboardPage() {
               ) : null}
             </div>
 
-            {canWrite ? (
-              <Link
-                href="/orders"
-                className="flex items-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-600"
-              >
-                <Plus size={18} />
-                {t.dashboard.createOrder}
-              </Link>
-            ) : null}
+            <div className="flex flex-wrap items-center gap-3">
+              <DateRangeFilter
+                createdFrom={createdFrom}
+                createdTo={createdTo}
+                fromLabel={t.common.dateFrom}
+                toLabel={t.common.dateTo}
+                onCreatedFromChange={setCreatedFrom}
+                onCreatedToChange={setCreatedTo}
+              />
+
+              {canWrite ? (
+                <Link
+                  href={ordersHref}
+                  className="flex items-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-600"
+                >
+                  <Plus size={18} />
+                  {t.dashboard.createOrder}
+                </Link>
+              ) : null}
+            </div>
           </div>
 
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -337,7 +411,7 @@ export default function DashboardPage() {
               </div>
 
               <Link
-                href="/orders"
+                href={ordersHref}
                 className="text-sm font-semibold text-orange-600 hover:text-orange-700"
               >
                 {t.dashboard.viewAll}

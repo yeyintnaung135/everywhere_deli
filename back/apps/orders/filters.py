@@ -18,6 +18,14 @@ class OrderFilter(django_filters.FilterSet):
         )
     )
     order_number = django_filters.CharFilter(lookup_expr="icontains")
+    created_from = django_filters.DateFilter(
+        field_name="created_at",
+        lookup_expr="date__gte",
+    )
+    created_to = django_filters.DateFilter(
+        field_name="created_at",
+        lookup_expr="date__lte",
+    )
 
     class Meta:
         model = Order

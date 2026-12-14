@@ -15,6 +15,8 @@ export type ListDeliveriesParams = {
   page?: number;
   pageSize?: number;
   status?: ApiDeliveryStatus | null;
+  createdFrom?: string | null;
+  createdTo?: string | null;
 };
 
 type ApiDeliveryListItem = {
@@ -35,6 +37,16 @@ function buildDeliveriesQuery(params: ListDeliveriesParams): string {
 
   if (params.status) {
     query.set("status", params.status);
+  }
+
+  const createdFrom = params.createdFrom?.trim();
+  if (createdFrom) {
+    query.set("created_from", createdFrom);
+  }
+
+  const createdTo = params.createdTo?.trim();
+  if (createdTo) {
+    query.set("created_to", createdTo);
   }
 
   const qs = query.toString();

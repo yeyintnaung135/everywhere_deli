@@ -8,7 +8,7 @@ from apps.common.pagination import StandardPagination
 from apps.common.permissions import CanManageOrders, IsAdminRole, IsStaffOrAdmin
 from apps.common.responses import success_response
 from apps.common.schema import ERROR_RESPONSES
-from apps.common.validators import get_search_param
+from apps.common.validators import get_optional_date_param, get_search_param
 from apps.orders.filters import OrderFilter
 from apps.orders.models import FulfillmentChannel, OrderPaymentType, OrderStatus
 from apps.orders.selectors import (
@@ -16,6 +16,7 @@ from apps.orders.selectors import (
     get_order,
     list_orders,
     outstanding_debt,
+    total_collect_amount,
 )
 from apps.orders.serializers import (
     OrderCreateSerializer,
@@ -81,6 +82,16 @@ ORDER_QUERY_PARAMS = [
     OpenApiParameter("customer", int, description="Filter by customer id."),
     OpenApiParameter("shop", int, description="Filter by shop id."),
     OpenApiParameter("order_number", str, description="Filter by order number contains."),
+    OpenApiParameter(
+        "created_from",
+        str,
+        description="Include orders created on or after this date (YYYY-MM-DD).",
+    ),
+    OpenApiParameter(
+        "created_to",
+        str,
+        description="Include orders created on or before this date (YYYY-MM-DD).",
+    ),
     OpenApiParameter("page", int, description="Page number."),
     OpenApiParameter("page_size", int, description="Page size, max 100."),
 ]
@@ -136,8 +147,23 @@ def _order_payload(order, request, *, detail=True):
             "Dashboard stats. total_revenue is the sum of delivery fees for "
             "non-cancelled orders that have at least one completed Cash payment. "
             "outstanding_debt is the sum of collect amounts for orders not yet "
-            "delivered (excluding completed and cancelled)."
+            "delivered (excluding completed and cancelled). "
+            "total_collect_amount is the sum of collect amounts for all "
+            "non-cancelled orders. Optional created_from / created_to "
+            "(YYYY-MM-DD) limit stats to orders created in that range."
         ),
+        parameters=[
+            OpenApiParameter(
+                "created_from",
+                str,
+                description="Include orders created on or after this date (YYYY-MM-DD).",
+            ),
+            OpenApiParameter(
+                "created_to",
+                str,
+                description="Include orders created on or before this date (YYYY-MM-DD).",
+            ),
+        ],
         responses={200: OrderStatsSuccessSerializer, **ERROR_RESPONSES},
     ),
 )
@@ -145,10 +171,22 @@ class OrderStatsView(APIView):
     permission_classes = [IsStaffOrAdmin]
 
     def get(self, request):
+        created_from = get_optional_date_param(request.query_params, "created_from")
+        created_to = get_optional_date_param(request.query_params, "created_to")
         return success_response(
             {
-                "total_revenue": cash_delivery_revenue(),
-                "outstanding_debt": outstanding_debt(),
+                "total_revenue": cash_delivery_revenue(
+                    created_from=created_from,
+                    created_to=created_to,
+                ),
+                "outstanding_debt": outstanding_debt(
+                    created_from=created_from,
+                    created_to=created_to,
+                ),
+                "total_collect_amount": total_collect_amount(
+                    created_from=created_from,
+                    created_to=created_to,
+                ),
             },
         )
 
