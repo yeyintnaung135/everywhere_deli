@@ -59,6 +59,9 @@ def _message_for_status(status_code, errors):
     if status_code == status.HTTP_404_NOT_FOUND:
         return "The requested resource was not found."
     if status_code == status.HTTP_409_CONFLICT:
+        detail = errors.get("detail")
+        if isinstance(detail, list) and detail:
+            return str(detail[0])
         return "The request conflicts with the current state of the resource."
     return "Request failed."
 
@@ -93,6 +96,10 @@ def api_exception_handler(exc, context):
     message = _message_for_status(response.status_code, errors)
     if isinstance(exc, ValidationError):
         message = "Validation failed."
+    elif isinstance(exc, ConflictError):
+        detail = errors.get("detail")
+        if isinstance(detail, list) and detail:
+            message = str(detail[0])
     response.data = {
         "success": False,
         "data": {},

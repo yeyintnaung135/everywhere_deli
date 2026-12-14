@@ -7,6 +7,12 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ApiError } from "@/lib/api";
 import {
+  clearFieldError,
+  fieldErrorClass,
+  parseFieldErrors,
+  translateValidationMessage,
+} from "@/lib/formErrors";
+import {
   countCustomers,
   createCustomer,
   listCustomers,
@@ -123,16 +129,28 @@ const statusStyles: Record<string, string> = {
   Inactive: "bg-neutral-100 text-neutral-700",
 };
 
-function getErrorMessage(error: unknown): string {
+function getErrorMessage(
+  error: unknown,
+  language: "en" | "my" = "my",
+): string {
+  const parsed = parseFieldErrors(error, language);
+  if (parsed.form) {
+    return parsed.form;
+  }
+  const firstField = Object.values(parsed.fields)[0];
+  if (firstField) {
+    return firstField;
+  }
   if (error instanceof ApiError) {
-    return error.message || "Request failed.";
+    return translateValidationMessage(
+      error.message || "Request failed.",
+      language,
+    );
   }
-
   if (error instanceof Error) {
-    return error.message;
+    return translateValidationMessage(error.message, language);
   }
-
-  return "Request failed.";
+  return translateValidationMessage("Request failed.", language);
 }
 
 function formatMetric(value: number | null | undefined): string {
@@ -179,6 +197,9 @@ export default function CustomersPage() {
   const [createAddress, setCreateAddress] = useState("");
   const [createNote, setCreateNote] = useState("");
   const [createError, setCreateError] = useState("");
+  const [createFieldErrors, setCreateFieldErrors] = useState<
+    Record<string, string>
+  >({});
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -257,7 +278,7 @@ export default function CustomersPage() {
         }
       } catch (err) {
         if (!cancelled) {
-          setError(getErrorMessage(err));
+          setError(getErrorMessage(err, language));
           setCustomers([]);
           setResultCount(0);
         }
@@ -320,18 +341,22 @@ export default function CustomersPage() {
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
 
+    const nextErrors: Record<string, string> = {};
     if (!createName.trim()) {
-      setCreateError(t.nameRequired);
-      return;
+      nextErrors.name = t.nameRequired;
     }
-
     if (!createPhone.trim()) {
-      setCreateError(t.phoneRequired);
+      nextErrors.phone = t.phoneRequired;
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setCreateFieldErrors(nextErrors);
+      setCreateError("");
       return;
     }
 
     setCreating(true);
     setCreateError("");
+    setCreateFieldErrors({});
 
     try {
       await createCustomer({
@@ -345,7 +370,9 @@ export default function CustomersPage() {
       setCurrentPage(1);
       setReloadToken((token) => token + 1);
     } catch (err) {
-      setCreateError(getErrorMessage(err));
+      const parsed = parseFieldErrors(err, language);
+      setCreateFieldErrors(parsed.fields);
+      setCreateError(parsed.form || "");
     } finally {
       setCreating(false);
     }
@@ -800,10 +827,19 @@ export default function CustomersPage() {
                 </label>
                 <input
                   value={createName}
-                  onChange={(e) => setCreateName(e.target.value)}
+                  onChange={(e) => {
+                    setCreateName(e.target.value);
+                    setCreateFieldErrors((prev) => clearFieldError(prev, "name"));
+                  }}
                   disabled={creating}
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  className={fieldErrorClass(
+                    "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                    Boolean(createFieldErrors.name),
+                  )}
                 />
+                {createFieldErrors.name ? (
+                  <p className="mt-1 text-sm text-red-600">{createFieldErrors.name}</p>
+                ) : null}
               </div>
 
               <div>
@@ -812,10 +848,19 @@ export default function CustomersPage() {
                 </label>
                 <input
                   value={createPhone}
-                  onChange={(e) => setCreatePhone(e.target.value)}
+                  onChange={(e) => {
+                    setCreatePhone(e.target.value);
+                    setCreateFieldErrors((prev) => clearFieldError(prev, "phone"));
+                  }}
                   disabled={creating}
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  className={fieldErrorClass(
+                    "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                    Boolean(createFieldErrors.phone),
+                  )}
                 />
+                {createFieldErrors.phone ? (
+                  <p className="mt-1 text-sm text-red-600">{createFieldErrors.phone}</p>
+                ) : null}
               </div>
 
               <div>
@@ -824,10 +869,19 @@ export default function CustomersPage() {
                 </label>
                 <input
                   value={createAddress}
-                  onChange={(e) => setCreateAddress(e.target.value)}
+                  onChange={(e) => {
+                    setCreateAddress(e.target.value);
+                    setCreateFieldErrors((prev) => clearFieldError(prev, "address"));
+                  }}
                   disabled={creating}
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  className={fieldErrorClass(
+                    "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                    Boolean(createFieldErrors.address),
+                  )}
                 />
+                {createFieldErrors.address ? (
+                  <p className="mt-1 text-sm text-red-600">{createFieldErrors.address}</p>
+                ) : null}
               </div>
 
               <div>
@@ -836,15 +890,24 @@ export default function CustomersPage() {
                 </label>
                 <textarea
                   value={createNote}
-                  onChange={(e) => setCreateNote(e.target.value)}
+                  onChange={(e) => {
+                    setCreateNote(e.target.value);
+                    setCreateFieldErrors((prev) => clearFieldError(prev, "note"));
+                  }}
                   disabled={creating}
                   rows={3}
-                  className="w-full resize-none rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  className={fieldErrorClass(
+                    "w-full resize-none rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                    Boolean(createFieldErrors.note),
+                  )}
                 />
+                {createFieldErrors.note ? (
+                  <p className="mt-1 text-sm text-red-600">{createFieldErrors.note}</p>
+                ) : null}
               </div>
 
               {createError ? (
-                <p className="text-sm text-neutral-600">{createError}</p>
+                <p className="text-sm text-red-600">{createError}</p>
               ) : null}
 
               <div className="flex gap-3 pt-2">

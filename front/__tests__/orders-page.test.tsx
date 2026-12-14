@@ -657,9 +657,9 @@ describe("OrdersPage", () => {
     const user = userEvent.setup();
 
     renderWithLanguage(<OrdersPage />);
-    await screen.findByText("ORD-1024");
+    await screen.findByText("ORD-1027");
 
-    await user.click(screen.getByRole("button", { name: "View ORD-1024" }));
+    await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
     expect(
       await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
     ).toBeInTheDocument();
@@ -667,7 +667,7 @@ describe("OrdersPage", () => {
     const statusSelect = screen.getByLabelText("အခြေအနေပြောင်းရန်");
     await user.selectOptions(statusSelect, "cancelled");
 
-    const nameInput = screen.getByDisplayValue("Aung Aung");
+    const nameInput = screen.getByDisplayValue("Hla Hla");
     await user.clear(nameInput);
     await user.type(nameInput, "Updated Name");
 
@@ -680,24 +680,45 @@ describe("OrdersPage", () => {
 
     await waitFor(() => {
       expect(updateOrder).toHaveBeenCalledWith(
-        1,
+        4,
         expect.objectContaining({
           receiver_name: "Updated Name",
-          receiver_phone: "09 123456789",
+          receiver_phone: "09 789123456",
           shop: 1,
         }),
       );
-      expect(updateOrderStatus).toHaveBeenCalledWith(1, "cancelled");
+      expect(updateOrderStatus).toHaveBeenCalledWith(4, "cancelled");
     });
+  });
+
+  it("shows Myanmar field errors under create inputs when required fields are empty", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1024");
+
+    await user.click(screen.getByRole("button", { name: "အော်ဒါအသစ်" }));
+    expect(
+      await screen.findByRole("heading", {
+        name: "ပို့ဆောင်မှုအော်ဒါအသစ်",
+      }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "အော်ဒါဖန်တီးရန်" }));
+
+    expect(await screen.findByText("ဆိုင်လိုအပ်သည်။")).toBeInTheDocument();
+    expect(screen.getByText("လက်ခံသူအမည်လိုအပ်သည်။")).toBeInTheDocument();
+    expect(screen.getByText("လက်ခံသူဖုန်းလိုအပ်သည်။")).toBeInTheDocument();
+    expect(createOrder).not.toHaveBeenCalled();
   });
 
   it("soft-cancels a job from the details modal", async () => {
     const user = userEvent.setup();
 
     renderWithLanguage(<OrdersPage />);
-    await screen.findByText("ORD-1024");
+    await screen.findByText("ORD-1027");
 
-    await user.click(screen.getByRole("button", { name: "View ORD-1024" }));
+    await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
     expect(
       await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
     ).toBeInTheDocument();
@@ -710,13 +731,29 @@ describe("OrdersPage", () => {
     await user.click(screen.getByRole("button", { name: "ပယ်ဖျက်မည်" }));
 
     await waitFor(() => {
-      expect(cancelOrder).toHaveBeenCalledWith(1);
+      expect(cancelOrder).toHaveBeenCalledWith(4);
     });
     await waitFor(() => {
       expect(
         screen.queryByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
       ).not.toBeInTheDocument();
     });
+  });
+
+  it("hides delete for completed orders", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1024");
+
+    await user.click(screen.getByRole("button", { name: "View ORD-1024" }));
+    expect(
+      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("button", { name: "ဖျက်ရန်" }),
+    ).not.toBeInTheDocument();
   });
 
   it("hides order edit form for non-admin roles", async () => {

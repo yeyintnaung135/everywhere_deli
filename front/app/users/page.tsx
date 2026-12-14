@@ -6,6 +6,12 @@ import Sidebar from "@/components/Sidebar";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ApiError } from "@/lib/api";
+import {
+  clearFieldError,
+  fieldErrorClass,
+  parseFieldErrors,
+  translateValidationMessage,
+} from "@/lib/formErrors";
 import { countUsers, createUser, listUsers } from "@/lib/users";
 import type { ApiUser, UserRole } from "@/lib/types";
 import {
@@ -109,16 +115,28 @@ const roleStyles: Record<UserRole, string> = {
   delivery_staff: "bg-neutral-100 text-neutral-700",
 };
 
-function getErrorMessage(error: unknown): string {
+function getErrorMessage(
+  error: unknown,
+  language: "en" | "my" = "my",
+): string {
+  const parsed = parseFieldErrors(error, language);
+  if (parsed.form) {
+    return parsed.form;
+  }
+  const firstField = Object.values(parsed.fields)[0];
+  if (firstField) {
+    return firstField;
+  }
   if (error instanceof ApiError) {
-    return error.message || "Request failed.";
+    return translateValidationMessage(
+      error.message || "Request failed.",
+      language,
+    );
   }
-
   if (error instanceof Error) {
-    return error.message;
+    return translateValidationMessage(error.message, language);
   }
-
-  return "Request failed.";
+  return translateValidationMessage("Request failed.", language);
 }
 
 function formatMetric(value: number | null | undefined): string {
@@ -168,6 +186,9 @@ export default function UsersPage() {
   const [createFirstName, setCreateFirstName] = useState("");
   const [createLastName, setCreateLastName] = useState("");
   const [createError, setCreateError] = useState("");
+  const [createFieldErrors, setCreateFieldErrors] = useState<
+    Record<string, string>
+  >({});
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -248,7 +269,7 @@ export default function UsersPage() {
         }
       } catch (err) {
         if (!cancelled) {
-          setError(getErrorMessage(err));
+          setError(getErrorMessage(err, language));
           setUsers([]);
           setResultCount(0);
         }
@@ -312,18 +333,22 @@ export default function UsersPage() {
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
 
+    const nextErrors: Record<string, string> = {};
     if (!createUsername.trim()) {
-      setCreateError(t.usernameRequired);
-      return;
+      nextErrors.username = t.usernameRequired;
     }
-
     if (!createPassword) {
-      setCreateError(t.passwordRequired);
+      nextErrors.password = t.passwordRequired;
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setCreateFieldErrors(nextErrors);
+      setCreateError("");
       return;
     }
 
     setCreating(true);
     setCreateError("");
+    setCreateFieldErrors({});
 
     try {
       await createUser({
@@ -339,7 +364,9 @@ export default function UsersPage() {
       setCurrentPage(1);
       setReloadToken((token) => token + 1);
     } catch (err) {
-      setCreateError(getErrorMessage(err));
+      const parsed = parseFieldErrors(err, language);
+      setCreateFieldErrors(parsed.fields);
+      setCreateError(parsed.form || "");
     } finally {
       setCreating(false);
     }
@@ -672,10 +699,23 @@ export default function UsersPage() {
                 </label>
                 <input
                   value={createUsername}
-                  onChange={(e) => setCreateUsername(e.target.value)}
+                  onChange={(e) => {
+                    setCreateUsername(e.target.value);
+                    setCreateFieldErrors((prev) =>
+                      clearFieldError(prev, "username"),
+                    );
+                  }}
                   disabled={creating}
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm outline-none focus:border-orange-400"
+                  className={fieldErrorClass(
+                    "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm outline-none focus:border-orange-400",
+                    Boolean(createFieldErrors.username),
+                  )}
                 />
+                {createFieldErrors.username ? (
+                  <p className="mt-1 text-sm text-red-600">
+                    {createFieldErrors.username}
+                  </p>
+                ) : null}
               </div>
 
               <div>
@@ -685,10 +725,23 @@ export default function UsersPage() {
                 <input
                   type="password"
                   value={createPassword}
-                  onChange={(e) => setCreatePassword(e.target.value)}
+                  onChange={(e) => {
+                    setCreatePassword(e.target.value);
+                    setCreateFieldErrors((prev) =>
+                      clearFieldError(prev, "password"),
+                    );
+                  }}
                   disabled={creating}
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm outline-none focus:border-orange-400"
+                  className={fieldErrorClass(
+                    "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm outline-none focus:border-orange-400",
+                    Boolean(createFieldErrors.password),
+                  )}
                 />
+                {createFieldErrors.password ? (
+                  <p className="mt-1 text-sm text-red-600">
+                    {createFieldErrors.password}
+                  </p>
+                ) : null}
               </div>
 
               <div>
@@ -748,7 +801,7 @@ export default function UsersPage() {
               </div>
 
               {createError ? (
-                <p className="text-sm text-neutral-600">{createError}</p>
+                <p className="text-sm text-red-600">{createError}</p>
               ) : null}
 
               <div className="flex gap-3 pt-2">

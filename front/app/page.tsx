@@ -67,7 +67,7 @@ export default function DashboardPage() {
       try {
         const [total, pending, shipping, completed, inTransit, recent, stats] =
           await Promise.all([
-            countOrders(),
+            countOrders({ excludeStatus: "cancelled" }),
             countOrders({ status: "pending" }),
             countOrders({ status: "shipping" }),
             countOrders({ status: "completed" }),

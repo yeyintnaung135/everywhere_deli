@@ -263,7 +263,10 @@ class OrderStatusView(APIView):
         tags=["Orders"],
         operation_id="orders_cancel",
         summary="Cancel order",
-        description="Admin only. Set order status to cancelled from any current status.",
+        description=(
+            "Admin only. Set order status to cancelled. "
+            "Completed orders cannot be cancelled."
+        ),
         request=None,
         responses={200: OrderSuccessSerializer, **ERROR_RESPONSES},
     ),

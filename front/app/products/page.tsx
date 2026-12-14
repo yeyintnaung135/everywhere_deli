@@ -7,6 +7,12 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ApiError } from "@/lib/api";
 import {
+  clearFieldError,
+  fieldErrorClass,
+  parseFieldErrors,
+  translateValidationMessage,
+} from "@/lib/formErrors";
+import {
   countProducts,
   createProduct,
   deleteProduct,
@@ -140,16 +146,28 @@ const statusStyles: Record<"Active" | "Inactive", string> = {
   Inactive: "bg-neutral-100 text-neutral-700",
 };
 
-function getErrorMessage(error: unknown): string {
+function getErrorMessage(
+  error: unknown,
+  language: "en" | "my" = "my",
+): string {
+  const parsed = parseFieldErrors(error, language);
+  if (parsed.form) {
+    return parsed.form;
+  }
+  const firstField = Object.values(parsed.fields)[0];
+  if (firstField) {
+    return firstField;
+  }
   if (error instanceof ApiError) {
-    return error.message || "Request failed.";
+    return translateValidationMessage(
+      error.message || "Request failed.",
+      language,
+    );
   }
-
   if (error instanceof Error) {
-    return error.message;
+    return translateValidationMessage(error.message, language);
   }
-
-  return "Request failed.";
+  return translateValidationMessage("Request failed.", language);
 }
 
 function formatMetric(value: number | null | undefined): string {
@@ -229,25 +247,23 @@ function formFromProduct(product: ApiProduct): ProductFormState {
 function validateProductForm(
   form: ProductFormState,
   t: (typeof translations)["en"],
-): string | null {
+): Record<string, string> {
+  const errors: Record<string, string> = {};
   if (!form.name.trim()) {
-    return t.nameRequired;
+    errors.name = t.nameRequired;
   }
-
   if (!form.sku.trim()) {
-    return t.skuRequired;
+    errors.sku = t.skuRequired;
   }
-
   if (!form.price.trim()) {
-    return t.priceRequired;
+    errors.price = t.priceRequired;
+  } else {
+    const price = Number(form.price);
+    if (Number.isNaN(price) || price <= 0) {
+      errors.price = t.priceInvalid;
+    }
   }
-
-  const price = Number(form.price);
-  if (Number.isNaN(price) || price <= 0) {
-    return t.priceInvalid;
-  }
-
-  return null;
+  return errors;
 }
 
 export default function ProductsPage() {
@@ -273,6 +289,12 @@ export default function ProductsPage() {
   const [createForm, setCreateForm] = useState<ProductFormState>(emptyForm);
   const [editForm, setEditForm] = useState<ProductFormState>(emptyForm);
   const [createError, setCreateError] = useState("");
+  const [createFieldErrors, setCreateFieldErrors] = useState<
+    Record<string, string>
+  >({});
+  const [editFieldErrors, setEditFieldErrors] = useState<
+    Record<string, string>
+  >({});
   const [detailError, setDetailError] = useState("");
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -354,7 +376,7 @@ export default function ProductsPage() {
         }
       } catch (err) {
         if (!cancelled) {
-          setError(getErrorMessage(err));
+          setError(getErrorMessage(err, language));
           setProducts([]);
           setResultCount(0);
         }
@@ -428,14 +450,16 @@ export default function ProductsPage() {
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
 
-    const validationError = validateProductForm(createForm, t);
-    if (validationError) {
-      setCreateError(validationError);
+    const validationErrors = validateProductForm(createForm, t);
+    if (Object.keys(validationErrors).length > 0) {
+      setCreateFieldErrors(validationErrors);
+      setCreateError("");
       return;
     }
 
     setCreating(true);
     setCreateError("");
+    setCreateFieldErrors({});
 
     try {
       await createProduct({
@@ -447,10 +471,13 @@ export default function ProductsPage() {
       });
       setShowCreate(false);
       setCreateForm(emptyForm);
+      setCreateFieldErrors({});
       setCurrentPage(1);
       setReloadToken((token) => token + 1);
     } catch (err) {
-      setCreateError(getErrorMessage(err));
+      const parsed = parseFieldErrors(err, language);
+      setCreateFieldErrors(parsed.fields);
+      setCreateError(parsed.form || "");
     } finally {
       setCreating(false);
     }
@@ -463,14 +490,16 @@ export default function ProductsPage() {
       return;
     }
 
-    const validationError = validateProductForm(editForm, t);
-    if (validationError) {
-      setDetailError(validationError);
+    const validationErrors = validateProductForm(editForm, t);
+    if (Object.keys(validationErrors).length > 0) {
+      setEditFieldErrors(validationErrors);
+      setDetailError("");
       return;
     }
 
     setSaving(true);
     setDetailError("");
+    setEditFieldErrors({});
 
     try {
       const updated = await updateProduct(selectedProduct.id, {
@@ -485,7 +514,9 @@ export default function ProductsPage() {
       setEditing(false);
       setReloadToken((token) => token + 1);
     } catch (err) {
-      setDetailError(getErrorMessage(err));
+      const parsed = parseFieldErrors(err, language);
+      setEditFieldErrors(parsed.fields);
+      setDetailError(parsed.form || "");
     } finally {
       setSaving(false);
     }
@@ -507,7 +538,7 @@ export default function ProductsPage() {
       setEditForm(formFromProduct(updated));
       setReloadToken((token) => token + 1);
     } catch (err) {
-      setDetailError(getErrorMessage(err));
+      setDetailError(getErrorMessage(err, language));
     } finally {
       setSaving(false);
     }
@@ -530,7 +561,7 @@ export default function ProductsPage() {
       if (err instanceof ApiError && err.status === 409) {
         setDetailError(t.deleteInUse);
       } else {
-        setDetailError(getErrorMessage(err));
+        setDetailError(getErrorMessage(err, language));
       }
     } finally {
       setDeleting(false);
@@ -1124,12 +1155,19 @@ export default function ProductsPage() {
                 </label>
                 <input
                   value={createForm.name}
-                  onChange={(e) =>
-                    setCreateForm((form) => ({ ...form, name: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    setCreateForm((form) => ({ ...form, name: e.target.value }));
+                    setCreateFieldErrors((prev) => clearFieldError(prev, "name"));
+                  }}
                   disabled={creating}
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  className={fieldErrorClass(
+                    "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                    Boolean(createFieldErrors.name),
+                  )}
                 />
+                {createFieldErrors.name ? (
+                  <p className="mt-1 text-sm text-red-600">{createFieldErrors.name}</p>
+                ) : null}
               </div>
 
               <div>
@@ -1138,12 +1176,19 @@ export default function ProductsPage() {
                 </label>
                 <input
                   value={createForm.sku}
-                  onChange={(e) =>
-                    setCreateForm((form) => ({ ...form, sku: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    setCreateForm((form) => ({ ...form, sku: e.target.value }));
+                    setCreateFieldErrors((prev) => clearFieldError(prev, "sku"));
+                  }}
                   disabled={creating}
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  className={fieldErrorClass(
+                    "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                    Boolean(createFieldErrors.sku),
+                  )}
                 />
+                {createFieldErrors.sku ? (
+                  <p className="mt-1 text-sm text-red-600">{createFieldErrors.sku}</p>
+                ) : null}
               </div>
 
               <div>
@@ -1199,7 +1244,7 @@ export default function ProductsPage() {
               </label>
 
               {createError ? (
-                <p className="text-sm text-neutral-600">{createError}</p>
+                <p className="text-sm text-red-600">{createError}</p>
               ) : null}
 
               <div className="flex gap-3 pt-2">

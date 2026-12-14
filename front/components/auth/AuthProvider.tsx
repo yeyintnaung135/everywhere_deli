@@ -19,6 +19,10 @@ import {
   me as meRequest,
   refresh as refreshRequest,
 } from "@/lib/auth";
+import {
+  parseFieldErrors,
+  translateValidationMessage,
+} from "@/lib/formErrors";
 import type { ApiUser } from "@/lib/types";
 
 type AuthStatus = "loading" | "authenticated" | "unauthenticated";
@@ -195,14 +199,26 @@ export function AuthGate({ children }: { children: ReactNode }) {
   );
 }
 
-export function getAuthErrorMessage(error: unknown): string {
+export function getAuthErrorMessage(
+  error: unknown,
+  language: "en" | "my" = "my",
+): string {
+  const parsed = parseFieldErrors(error, language);
+  if (parsed.form) {
+    return parsed.form;
+  }
+  const firstField = Object.values(parsed.fields)[0];
+  if (firstField) {
+    return firstField;
+  }
   if (error instanceof ApiError) {
-    return error.message || "Unable to sign in.";
+    return translateValidationMessage(
+      error.message || "Unable to sign in.",
+      language,
+    );
   }
-
   if (error instanceof Error) {
-    return error.message;
+    return translateValidationMessage(error.message, language);
   }
-
-  return "Unable to sign in.";
+  return translateValidationMessage("Unable to sign in.", language);
 }

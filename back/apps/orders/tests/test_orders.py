@@ -501,13 +501,47 @@ class OrderAPITests(TestCase):
         self.assertEqual(completed.status_code, 200)
         self.assertEqual(completed.data["data"]["status"], "completed")
 
-    def test_cancel_allowed_from_any_status(self):
+    def test_cancel_allowed_from_non_completed_status(self):
         self._auth("admin_user")
         created = self._create_courier_job()
         order_id = created.data["data"]["id"]
         cancelled = self.client.post(f"/api/v1/orders/{order_id}/cancel/")
         self.assertEqual(cancelled.status_code, 200)
         self.assertEqual(cancelled.data["data"]["status"], "cancelled")
+
+    def test_cancel_rejected_when_completed(self):
+        self._auth("admin_user")
+        created = self._create_courier_job()
+        order_id = created.data["data"]["id"]
+        completed = self.client.post(
+            f"/api/v1/orders/{order_id}/status/",
+            {"status": "completed"},
+            format="json",
+        )
+        self.assertEqual(completed.status_code, 200)
+        self.assertEqual(completed.data["data"]["status"], "completed")
+
+        cancelled = self.client.post(f"/api/v1/orders/{order_id}/cancel/")
+        self.assertEqual(cancelled.status_code, 409)
+        self.assertEqual(
+            cancelled.data["message"],
+            "Completed orders cannot be cancelled.",
+        )
+
+        via_status = self.client.post(
+            f"/api/v1/orders/{order_id}/status/",
+            {"status": "cancelled"},
+            format="json",
+        )
+        self.assertEqual(via_status.status_code, 409)
+        self.assertEqual(
+            via_status.data["message"],
+            "Completed orders cannot be cancelled.",
+        )
+
+        detail = self.client.get(f"/api/v1/orders/{order_id}/")
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.data["data"]["status"], "completed")
 
     def test_courier_charge_edits_before_shipping(self):
         self._auth("admin_user")

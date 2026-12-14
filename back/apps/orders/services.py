@@ -241,6 +241,11 @@ def apply_status_transition(order, new_status):
     valid_statuses = {choice.value for choice in OrderStatus}
     if new_status not in valid_statuses:
         raise ValidationError({"status": [f"Invalid status: {new_status}."]})
+    if (
+        order.status == OrderStatus.COMPLETED
+        and new_status == OrderStatus.CANCELLED
+    ):
+        raise ConflictError("Completed orders cannot be cancelled.")
     order.status = new_status
     order.save(update_fields=["status", "updated_at"])
     return order

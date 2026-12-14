@@ -15,6 +15,12 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ApiError } from "@/lib/api";
 import {
+  clearFieldError,
+  fieldErrorClass,
+  parseFieldErrors,
+  translateValidationMessage,
+} from "@/lib/formErrors";
+import {
   ALL_ORDER_STATUSES,
   cancelOrder,
   countOrders,
@@ -66,16 +72,16 @@ import {
 const translations = {
   en: {
     title: "Orders",
-    description: "Manage delivery jobs from shops to receivers.",
+    description: "Manage delivery orders from shops to receivers.",
     dashboard: "Dashboard",
-    create: "Create Job",
-    total: "Total Jobs",
-    pending: "Pending Jobs",
+    create: "Create Order",
+    total: "Total Orders",
+    pending: "Pending Orders",
     revenue: "Total Collect Amount",
-    all: "All Jobs",
+    all: "All Orders",
     search: "Search shop, customer, order...",
     allStatus: "All Status",
-    orderId: "Job ID",
+    orderId: "Order ID",
     shop: "Shop",
     customer: "Receiver",
     pickupDate: "Pickup",
@@ -90,8 +96,8 @@ const translations = {
     payment: "Payment",
     status: "Status",
     action: "Action",
-    found: "jobs found",
-    noOrders: "No delivery jobs found",
+    found: "orders found",
+    noOrders: "No delivery orders found",
     paid: "Paid",
     unpaid: "Unpaid",
     partial: "Partial",
@@ -101,7 +107,7 @@ const translations = {
     cancelled: "Cancelled",
     pendingLabel: "Pending",
     confirmedLabel: "Confirmed",
-    detail: "Job Details",
+    detail: "Order Details",
     phone: "Phone",
     phone2: "Phone 2",
     address: "Address",
@@ -109,16 +115,16 @@ const translations = {
     close: "Close",
     delete: "Delete",
     deleting: "Deleting…",
-    deleteConfirmTitle: "Cancel job?",
-    deleteConfirm: "This job will be marked as Cancelled and kept in history.",
-    deleteConfirmYes: "Yes, cancel job",
-    deleteConfirmNo: "Keep job",
+    deleteConfirmTitle: "Cancel order?",
+    deleteConfirm: "This order will be marked as Cancelled and kept in history.",
+    deleteConfirmYes: "Yes, cancel order",
+    deleteConfirmNo: "Keep order",
     showing: "Showing",
     of: "of",
     previous: "Previous",
     next: "Next",
     perPage: "per page",
-    createTitle: "Create Delivery Job",
+    createTitle: "Create Delivery Order",
     selectShop: "Select shop",
     receiverName: "Receiver name",
     receiverPhone: "Receiver phone 1",
@@ -137,7 +143,7 @@ const translations = {
     channelGate: "Gate",
     channelNotDelivery: "Not Delivery",
     channelReturn: "Return",
-    save: "Create Job",
+    save: "Create Order",
     cancel: "Cancel",
     shopRequired: "Shop is required.",
     customerRequired: "Receiver name is required.",
@@ -185,24 +191,24 @@ const translations = {
     removePhoto: "Remove photo",
     noParcelPhoto: "No parcel photo attached.",
     uploadingPhoto: "Uploading…",
-    editJob: "Job details",
-    saveJob: "Save job",
+    editJob: "Order details",
+    saveJob: "Save order",
     savingJob: "Saving…",
     inactiveShopLocked:
-      "This shop is inactive. Restore the shop before updating this job.",
+      "This shop is inactive. Restore the shop before updating this order.",
   },
   my: {
     title: "အော်ဒါများ",
     description: "ဆိုင်မှ လက်ခံသူသို့ ပို့ဆောင်မှုများကို စီမံရန်",
     dashboard: "ပင်မစာမျက်နှာ",
-    create: "အလုပ်အသစ်",
-    total: "အလုပ်စုစုပေါင်း",
-    pending: "စောင့်ဆိုင်းနေသောအလုပ်",
+    create: "အော်ဒါအသစ်",
+    total: "အော်ဒါစုစုပေါင်း",
+    pending: "စောင့်ဆိုင်းနေသောအော်ဒါ",
     revenue: "ကောက်ခံငွေစုစုပေါင်း",
-    all: "အလုပ်အားလုံး",
+    all: "အော်ဒါအားလုံး",
     search: "ဆိုင်၊ လက်ခံသူ၊ အော်ဒါရှာရန်...",
     allStatus: "အခြေအနေအားလုံး",
-    orderId: "အလုပ်နံပါတ်",
+    orderId: "အော်ဒါနံပါတ်",
     shop: "ဆိုင်",
     customer: "လက်ခံသူ",
     pickupDate: "ကောက်ယူရက်",
@@ -218,7 +224,7 @@ const translations = {
     status: "အခြေအနေ",
     action: "လုပ်ဆောင်ချက်",
     found: "ခု တွေ့ရှိသည်",
-    noOrders: "ပို့ဆောင်မှုအလုပ်မတွေ့ပါ",
+    noOrders: "ပို့ဆောင်မှုအော်ဒါမတွေ့ပါ",
     paid: "ပေးချေပြီး",
     unpaid: "မပေးချေရသေး",
     partial: "တစ်စိတ်တစ်ပိုင်း",
@@ -228,7 +234,7 @@ const translations = {
     cancelled: "ပယ်ဖျက်",
     pendingLabel: "စောင့်ဆိုင်းဆဲ",
     confirmedLabel: "အတည်ပြုပြီး",
-    detail: "အလုပ်အချက်အလက်",
+    detail: "အော်ဒါအချက်အလက်",
     phone: "ဖုန်း",
     phone2: "ဖုန်း ၂",
     address: "လိပ်စာ",
@@ -236,8 +242,8 @@ const translations = {
     close: "ပိတ်ရန်",
     delete: "ဖျက်ရန်",
     deleting: "ဖျက်နေသည်…",
-    deleteConfirmTitle: "အလုပ်ပယ်ဖျက်မလား။",
-    deleteConfirm: "ဤအလုပ်ကို Cancelled အဖြစ် သိမ်းထားမည်။",
+    deleteConfirmTitle: "အော်ဒါပယ်ဖျက်မလား။",
+    deleteConfirm: "ဤအော်ဒါကို Cancelled အဖြစ် သိမ်းထားမည်။",
     deleteConfirmYes: "ပယ်ဖျက်မည်",
     deleteConfirmNo: "မပယ်ဖျက်ပါ",
     showing: "ပြသနေသည်",
@@ -245,7 +251,7 @@ const translations = {
     previous: "နောက်သို့",
     next: "ရှေ့သို့",
     perPage: "ခု / စာမျက်နှာ",
-    createTitle: "ပို့ဆောင်မှုအလုပ်အသစ်",
+    createTitle: "ပို့ဆောင်မှုအော်ဒါအသစ်",
     selectShop: "ဆိုင်ရွေးရန်",
     receiverName: "လက်ခံသူအမည်",
     receiverPhone: "လက်ခံသူဖုန်း ၁",
@@ -264,7 +270,7 @@ const translations = {
     channelGate: "Gate",
     channelNotDelivery: "Not Delivery",
     channelReturn: "Return",
-    save: "အလုပ်ဖန်တီးရန်",
+    save: "အော်ဒါဖန်တီးရန်",
     cancel: "ပယ်ဖျက်ရန်",
     shopRequired: "ဆိုင်လိုအပ်သည်။",
     customerRequired: "လက်ခံသူအမည်လိုအပ်သည်။",
@@ -311,11 +317,11 @@ const translations = {
     removePhoto: "ပုံဖယ်ရန်",
     noParcelPhoto: "ပါဆယ်ပုံ မတွဲရသေးပါ။",
     uploadingPhoto: "တင်နေသည်…",
-    editJob: "အလုပ်အချက်အလက်",
-    saveJob: "အလုပ်သိမ်းရန်",
+    editJob: "အော်ဒါအချက်အလက်",
+    saveJob: "အော်ဒါသိမ်းရန်",
     savingJob: "သိမ်းနေသည်…",
     inactiveShopLocked:
-      "ဤဆိုင်ကို ပိတ်ထားသည်။ အလုပ်ပြင်ရန် ဆိုင်ကို အရင် ပြန်ဖွင့်ပါ။",
+      "ဤဆိုင်ကို ပိတ်ထားသည်။ အော်ဒါပြင်ရန် ဆိုင်ကို အရင် ပြန်ဖွင့်ပါ။",
   },
 };
 
@@ -341,16 +347,28 @@ function Badge({ value, label }: { value: string; label: string }) {
   );
 }
 
-function getErrorMessage(error: unknown): string {
+function getErrorMessage(
+  error: unknown,
+  language: "en" | "my" = "my",
+): string {
+  const parsed = parseFieldErrors(error, language);
+  if (parsed.form) {
+    return parsed.form;
+  }
+  const firstField = Object.values(parsed.fields)[0];
+  if (firstField) {
+    return firstField;
+  }
   if (error instanceof ApiError) {
-    return error.message || "Request failed.";
+    return translateValidationMessage(
+      error.message || "Request failed.",
+      language,
+    );
   }
-
   if (error instanceof Error) {
-    return error.message;
+    return translateValidationMessage(error.message, language);
   }
-
-  return "Request failed.";
+  return translateValidationMessage("Request failed.", language);
 }
 
 function formatMoney(amount: number) {
@@ -407,6 +425,9 @@ function OrdersPageContent() {
   const [payReference, setPayReference] = useState("");
   const [payNote, setPayNote] = useState("");
   const [payError, setPayError] = useState("");
+  const [payFieldErrors, setPayFieldErrors] = useState<Record<string, string>>(
+    {},
+  );
   const [paying, setPaying] = useState(false);
   const [settleCashPaidAt, setSettleCashPaidAt] = useState("");
   const [settleCashPaidAmount, setSettleCashPaidAmount] = useState("");
@@ -438,6 +459,9 @@ function OrdersPageContent() {
   const [createParcelPhoto, setCreateParcelPhoto] = useState<File | null>(null);
   const [createParcelPreview, setCreateParcelPreview] = useState("");
   const [createError, setCreateError] = useState("");
+  const [createFieldErrors, setCreateFieldErrors] = useState<
+    Record<string, string>
+  >({});
   const [creating, setCreating] = useState(false);
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [photoError, setPhotoError] = useState("");
@@ -457,6 +481,9 @@ function OrdersPageContent() {
     useState<ApiFulfillmentChannel>("delivery");
   const [editNote, setEditNote] = useState("");
   const [editJobError, setEditJobError] = useState("");
+  const [editFieldErrors, setEditFieldErrors] = useState<
+    Record<string, string>
+  >({});
   const [savingJob, setSavingJob] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
@@ -496,7 +523,7 @@ function OrdersPageContent() {
 
   const loadStats = useCallback(async () => {
     const [total, pending] = await Promise.all([
-      countOrders(),
+      countOrders({ excludeStatus: "cancelled" }),
       countOrders({ status: "pending" }),
     ]);
 
@@ -554,7 +581,7 @@ function OrdersPageContent() {
         }
       } catch (err) {
         if (!cancelled) {
-          setError(getErrorMessage(err));
+          setError(getErrorMessage(err, language));
           setOrders([]);
           setResultCount(0);
         }
@@ -727,6 +754,7 @@ function OrdersPageContent() {
     setEditNote(detail.note?.trim() || "");
     setEditStatus(detail.status);
     setEditJobError("");
+    setEditFieldErrors({});
   }
 
   async function openOrderDetail(order: OrderRow) {
@@ -775,7 +803,7 @@ function OrdersPageContent() {
         setShopOptions(shops);
       }
     } catch (err) {
-      setPayError(getErrorMessage(err));
+      setPayError(getErrorMessage(err, language));
     } finally {
       setDetailLoading(false);
     }
@@ -788,27 +816,29 @@ function OrdersPageContent() {
       return;
     }
 
+    const nextErrors: Record<string, string> = {};
     if (!editShopId) {
-      setEditJobError(t.shopRequired);
-      return;
+      nextErrors.shop = t.shopRequired;
     }
-
     if (!editReceiverName.trim()) {
-      setEditJobError(t.customerRequired);
-      return;
+      nextErrors.receiver_name = t.customerRequired;
     }
-
     if (!editReceiverPhone.trim()) {
-      setEditJobError(t.phoneRequired);
-      return;
+      nextErrors.receiver_phone = t.phoneRequired;
     }
-
     if (editChannel === "delivery" && !editDeliveryDate) {
-      setEditJobError(t.deliveryDateRequired);
+      nextErrors.delivery_date = t.deliveryDateRequired;
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setEditFieldErrors(nextErrors);
+      setEditJobError("");
       return;
     }
 
     if (editStatus === "cancelled" && selectedOrder.apiStatus !== "cancelled") {
+      if (selectedOrder.apiStatus === "completed") {
+        return;
+      }
       setCancelConfirmSource("save");
       setCancelConfirmOpen(true);
       return;
@@ -824,6 +854,7 @@ function OrdersPageContent() {
 
     setSavingJob(true);
     setEditJobError("");
+    setEditFieldErrors({});
 
     try {
       await updateOrder(selectedOrder.dbId, {
@@ -849,7 +880,9 @@ function OrdersPageContent() {
       await refreshSelectedOrder(selectedOrder.dbId);
       setReloadToken((token) => token + 1);
     } catch (err) {
-      setEditJobError(getErrorMessage(err));
+      const parsed = parseFieldErrors(err, language);
+      setEditFieldErrors(parsed.fields);
+      setEditJobError(parsed.form || "");
     } finally {
       setSavingJob(false);
     }
@@ -874,7 +907,7 @@ function OrdersPageContent() {
       await refreshSelectedOrder(selectedOrder.dbId);
       setReloadToken((token) => token + 1);
     } catch (err) {
-      setPhotoError(getErrorMessage(err));
+      setPhotoError(getErrorMessage(err, language));
     } finally {
       setUploadingPhoto(false);
     }
@@ -893,7 +926,7 @@ function OrdersPageContent() {
       await refreshSelectedOrder(selectedOrder.dbId);
       setReloadToken((token) => token + 1);
     } catch (err) {
-      setPhotoError(getErrorMessage(err));
+      setPhotoError(getErrorMessage(err, language));
     } finally {
       setUploadingPhoto(false);
     }
@@ -904,7 +937,8 @@ function OrdersPageContent() {
       !selectedOrder ||
       !canMutateSelectedOrder ||
       deleting ||
-      selectedOrder.status === "Cancelled"
+      selectedOrder.status === "Cancelled" ||
+      selectedOrder.status === "Completed"
     ) {
       return;
     }
@@ -944,7 +978,7 @@ function OrdersPageContent() {
         setPhotoError("");
         setReloadToken((token) => token + 1);
       } catch (err) {
-        setStatusError(getErrorMessage(err));
+        setStatusError(getErrorMessage(err, language));
       } finally {
         setDeleting(false);
       }
@@ -999,6 +1033,9 @@ function OrdersPageContent() {
     }
 
     if (editStatus === "cancelled") {
+      if (selectedOrder.apiStatus === "completed") {
+        return;
+      }
       setCancelConfirmSource("status");
       setCancelConfirmOpen(true);
       return;
@@ -1021,7 +1058,7 @@ function OrdersPageContent() {
       setEditStatus(row.apiStatus);
       setReloadToken((token) => token + 1);
     } catch (err) {
-      setStatusError(getErrorMessage(err));
+      setStatusError(getErrorMessage(err, language));
     } finally {
       setUpdatingStatus(false);
     }
@@ -1051,12 +1088,14 @@ function OrdersPageContent() {
     }
 
     if (!payAmount.trim() || Number(payAmount) <= 0) {
-      setPayError(t.amountRequired);
+      setPayFieldErrors({ amount: t.amountRequired });
+      setPayError("");
       return;
     }
 
     setPaying(true);
     setPayError("");
+    setPayFieldErrors({});
 
     try {
       await createOrderPayment(selectedOrder.dbId, {
@@ -1069,7 +1108,9 @@ function OrdersPageContent() {
       resetPayForm(row.remainingBalance);
       setReloadToken((token) => token + 1);
     } catch (err) {
-      setPayError(getErrorMessage(err));
+      const parsed = parseFieldErrors(err, language);
+      setPayFieldErrors(parsed.fields);
+      setPayError(parsed.form || "");
     } finally {
       setPaying(false);
     }
@@ -1097,7 +1138,7 @@ function OrdersPageContent() {
       await refreshSelectedOrder(selectedOrder.dbId);
       setReloadToken((token) => token + 1);
     } catch (err) {
-      setSettleError(getErrorMessage(err));
+      setSettleError(getErrorMessage(err, language));
     } finally {
       setSavingSettlement(false);
     }
@@ -1124,6 +1165,7 @@ function OrdersPageContent() {
       return "";
     });
     setCreateError("");
+    setCreateFieldErrors({});
   }
 
   function validateParcelPhotoFile(file: File): string {
@@ -1160,7 +1202,7 @@ function OrdersPageContent() {
 
       setShopOptions(shopsResult.shops);
     } catch (err) {
-      setCreateError(getErrorMessage(err));
+      setCreateError(getErrorMessage(err, language));
     } finally {
       setLoadingOptions(false);
     }
@@ -1178,36 +1220,34 @@ function OrdersPageContent() {
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
 
+    const nextErrors: Record<string, string> = {};
     if (!createShopId) {
-      setCreateError(t.shopRequired);
-      return;
+      nextErrors.shop = t.shopRequired;
     }
-
     if (!createReceiverName.trim()) {
-      setCreateError(t.customerRequired);
-      return;
+      nextErrors.receiver_name = t.customerRequired;
     }
-
     if (!createReceiverPhone.trim()) {
-      setCreateError(t.phoneRequired);
-      return;
+      nextErrors.receiver_phone = t.phoneRequired;
     }
-
     if (createChannel === "delivery" && !createDeliveryDate) {
-      setCreateError(t.deliveryDateRequired);
-      return;
+      nextErrors.delivery_date = t.deliveryDateRequired;
     }
-
     if (createParcelPhoto) {
       const photoValidationError = validateParcelPhotoFile(createParcelPhoto);
       if (photoValidationError) {
-        setCreateError(photoValidationError);
-        return;
+        nextErrors.parcel_photo = photoValidationError;
       }
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setCreateFieldErrors(nextErrors);
+      setCreateError("");
+      return;
     }
 
     setCreating(true);
     setCreateError("");
+    setCreateFieldErrors({});
 
     try {
       const created = await createOrder({
@@ -1235,7 +1275,9 @@ function OrdersPageContent() {
       setCurrentPage(1);
       setReloadToken((token) => token + 1);
     } catch (err) {
-      setCreateError(getErrorMessage(err));
+      const parsed = parseFieldErrors(err, language);
+      setCreateFieldErrors(parsed.fields);
+      setCreateError(parsed.form || "");
     } finally {
       setCreating(false);
     }
@@ -1650,7 +1692,13 @@ function OrdersPageContent() {
                       aria-label={t.updateStatus}
                       className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
                     >
-                      {ALL_ORDER_STATUSES.map((statusValue) => (
+                      {ALL_ORDER_STATUSES.filter(
+                        (statusValue) =>
+                          !(
+                            selectedOrder.apiStatus === "completed" &&
+                            statusValue === "cancelled"
+                          ),
+                      ).map((statusValue) => (
                         <option key={statusValue} value={statusValue}>
                           {apiStatusLabel(statusValue)}
                         </option>
@@ -1665,8 +1713,14 @@ function OrdersPageContent() {
                     <select
                       value={editShopId}
                       disabled={savingJob || detailLoading}
-                      onChange={(e) => setEditShopId(e.target.value)}
-                      className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                      onChange={(e) => {
+                        setEditShopId(e.target.value);
+                        setEditFieldErrors((prev) => clearFieldError(prev, "shop"));
+                      }}
+                      className={fieldErrorClass(
+                        "w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                        Boolean(editFieldErrors.shop),
+                      )}
                     >
                       <option value="">{t.selectShop}</option>
                       {shopOptions.map((shop) => (
@@ -1675,6 +1729,9 @@ function OrdersPageContent() {
                         </option>
                       ))}
                     </select>
+                    {editFieldErrors.shop ? (
+                      <p className="mt-1 text-sm text-red-600">{editFieldErrors.shop}</p>
+                    ) : null}
                   </div>
 
                   <div>
@@ -1683,10 +1740,23 @@ function OrdersPageContent() {
                     </label>
                     <input
                       value={editReceiverName}
-                      onChange={(e) => setEditReceiverName(e.target.value)}
+                      onChange={(e) => {
+                        setEditReceiverName(e.target.value);
+                        setEditFieldErrors((prev) =>
+                          clearFieldError(prev, "receiver_name"),
+                        );
+                      }}
                       disabled={savingJob || detailLoading}
-                      className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                      className={fieldErrorClass(
+                        "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                        Boolean(editFieldErrors.receiver_name),
+                      )}
                     />
+                    {editFieldErrors.receiver_name ? (
+                      <p className="mt-1 text-sm text-red-600">
+                        {editFieldErrors.receiver_name}
+                      </p>
+                    ) : null}
                   </div>
 
                   <div>
@@ -1695,11 +1765,24 @@ function OrdersPageContent() {
                     </label>
                     <input
                       value={editReceiverPhone}
-                      onChange={(e) => setEditReceiverPhone(e.target.value)}
+                      onChange={(e) => {
+                        setEditReceiverPhone(e.target.value);
+                        setEditFieldErrors((prev) =>
+                          clearFieldError(prev, "receiver_phone"),
+                        );
+                      }}
                       disabled={savingJob || detailLoading}
                       inputMode="tel"
-                      className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                      className={fieldErrorClass(
+                        "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                        Boolean(editFieldErrors.receiver_phone),
+                      )}
                     />
+                    {editFieldErrors.receiver_phone ? (
+                      <p className="mt-1 text-sm text-red-600">
+                        {editFieldErrors.receiver_phone}
+                      </p>
+                    ) : null}
                   </div>
 
                   <div>
@@ -1798,11 +1881,24 @@ function OrdersPageContent() {
                       <input
                         type="date"
                         value={editDeliveryDate}
-                        onChange={(e) => setEditDeliveryDate(e.target.value)}
+                        onChange={(e) => {
+                          setEditDeliveryDate(e.target.value);
+                          setEditFieldErrors((prev) =>
+                            clearFieldError(prev, "delivery_date"),
+                          );
+                        }}
                         disabled={savingJob || detailLoading}
                         required
-                        className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                        className={fieldErrorClass(
+                          "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                          Boolean(editFieldErrors.delivery_date),
+                        )}
                       />
+                      {editFieldErrors.delivery_date ? (
+                        <p className="mt-1 text-sm text-red-600">
+                          {editFieldErrors.delivery_date}
+                        </p>
+                      ) : null}
                     </div>
                   ) : null}
 
@@ -2105,11 +2201,24 @@ function OrdersPageContent() {
                         </label>
                         <input
                           value={payAmount}
-                          onChange={(e) => setPayAmount(e.target.value)}
+                          onChange={(e) => {
+                            setPayAmount(e.target.value);
+                            setPayFieldErrors((prev) =>
+                              clearFieldError(prev, "amount"),
+                            );
+                          }}
                           disabled={paying}
                           inputMode="decimal"
-                          className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                          className={fieldErrorClass(
+                            "w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                            Boolean(payFieldErrors.amount),
+                          )}
                         />
+                        {payFieldErrors.amount ? (
+                          <p className="mt-1 text-sm text-red-600">
+                            {payFieldErrors.amount}
+                          </p>
+                        ) : null}
                       </div>
                       <div>
                         <label className="mb-1 block text-xs text-neutral-500">
@@ -2152,7 +2261,7 @@ function OrdersPageContent() {
                       />
                     </div>
                     {payError ? (
-                      <p className="text-sm text-neutral-600">{payError}</p>
+                      <p className="text-sm text-red-600">{payError}</p>
                     ) : null}
                     <div className="flex gap-2">
                       <button
@@ -2324,7 +2433,8 @@ function OrdersPageContent() {
 
             <div className="mt-6 flex flex-col gap-2 sm:flex-row">
               {canMutateSelectedOrder &&
-              selectedOrder.status !== "Cancelled" ? (
+              selectedOrder.status !== "Cancelled" &&
+              selectedOrder.status !== "Completed" ? (
                 <button
                   type="button"
                   onClick={() => void handleDeleteOrder()}
@@ -2386,9 +2496,15 @@ function OrdersPageContent() {
                 </label>
                 <select
                   value={createShopId}
-                  onChange={(e) => setCreateShopId(e.target.value)}
+                  onChange={(e) => {
+                    setCreateShopId(e.target.value);
+                    setCreateFieldErrors((prev) => clearFieldError(prev, "shop"));
+                  }}
                   disabled={creating || loadingOptions}
-                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  className={fieldErrorClass(
+                    "w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                    Boolean(createFieldErrors.shop),
+                  )}
                 >
                   <option value="">{t.selectShop}</option>
                   {shopOptions.map((shop) => (
@@ -2397,6 +2513,9 @@ function OrdersPageContent() {
                     </option>
                   ))}
                 </select>
+                {createFieldErrors.shop ? (
+                  <p className="mt-1 text-sm text-red-600">{createFieldErrors.shop}</p>
+                ) : null}
                 {!loadingOptions && shopOptions.length === 0 ? (
                   <p className="mt-1 text-xs text-neutral-500">{t.noShops}</p>
                 ) : null}
@@ -2408,11 +2527,24 @@ function OrdersPageContent() {
                 </label>
                 <input
                   value={createReceiverName}
-                  onChange={(e) => setCreateReceiverName(e.target.value)}
+                  onChange={(e) => {
+                    setCreateReceiverName(e.target.value);
+                    setCreateFieldErrors((prev) =>
+                      clearFieldError(prev, "receiver_name"),
+                    );
+                  }}
                   disabled={creating}
                   placeholder={t.receiverNamePlaceholder}
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  className={fieldErrorClass(
+                    "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                    Boolean(createFieldErrors.receiver_name),
+                  )}
                 />
+                {createFieldErrors.receiver_name ? (
+                  <p className="mt-1 text-sm text-red-600">
+                    {createFieldErrors.receiver_name}
+                  </p>
+                ) : null}
               </div>
 
               <div>
@@ -2421,12 +2553,25 @@ function OrdersPageContent() {
                 </label>
                 <input
                   value={createReceiverPhone}
-                  onChange={(e) => setCreateReceiverPhone(e.target.value)}
+                  onChange={(e) => {
+                    setCreateReceiverPhone(e.target.value);
+                    setCreateFieldErrors((prev) =>
+                      clearFieldError(prev, "receiver_phone"),
+                    );
+                  }}
                   disabled={creating}
                   placeholder={t.receiverPhonePlaceholder}
                   inputMode="tel"
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  className={fieldErrorClass(
+                    "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                    Boolean(createFieldErrors.receiver_phone),
+                  )}
                 />
+                {createFieldErrors.receiver_phone ? (
+                  <p className="mt-1 text-sm text-red-600">
+                    {createFieldErrors.receiver_phone}
+                  </p>
+                ) : null}
               </div>
 
               <div>
@@ -2435,12 +2580,25 @@ function OrdersPageContent() {
                 </label>
                 <input
                   value={createReceiverPhone2}
-                  onChange={(e) => setCreateReceiverPhone2(e.target.value)}
+                  onChange={(e) => {
+                    setCreateReceiverPhone2(e.target.value);
+                    setCreateFieldErrors((prev) =>
+                      clearFieldError(prev, "receiver_phone2"),
+                    );
+                  }}
                   disabled={creating}
                   placeholder={t.receiverPhone2Placeholder}
                   inputMode="tel"
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  className={fieldErrorClass(
+                    "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                    Boolean(createFieldErrors.receiver_phone2),
+                  )}
                 />
+                {createFieldErrors.receiver_phone2 ? (
+                  <p className="mt-1 text-sm text-red-600">
+                    {createFieldErrors.receiver_phone2}
+                  </p>
+                ) : null}
               </div>
 
               <div>
@@ -2449,12 +2607,25 @@ function OrdersPageContent() {
                 </label>
                 <textarea
                   value={createReceiverAddress}
-                  onChange={(e) => setCreateReceiverAddress(e.target.value)}
+                  onChange={(e) => {
+                    setCreateReceiverAddress(e.target.value);
+                    setCreateFieldErrors((prev) =>
+                      clearFieldError(prev, "receiver_address"),
+                    );
+                  }}
                   disabled={creating}
                   placeholder={t.receiverAddressPlaceholder}
                   rows={3}
-                  className="w-full resize-y rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  className={fieldErrorClass(
+                    "w-full resize-y rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                    Boolean(createFieldErrors.receiver_address),
+                  )}
                 />
+                {createFieldErrors.receiver_address ? (
+                  <p className="mt-1 text-sm text-red-600">
+                    {createFieldErrors.receiver_address}
+                  </p>
+                ) : null}
               </div>
 
               {/* Parcel photo UI temporarily hidden
@@ -2602,11 +2773,24 @@ function OrdersPageContent() {
                   <input
                     type="date"
                     value={createDeliveryDate}
-                    onChange={(e) => setCreateDeliveryDate(e.target.value)}
+                    onChange={(e) => {
+                      setCreateDeliveryDate(e.target.value);
+                      setCreateFieldErrors((prev) =>
+                        clearFieldError(prev, "delivery_date"),
+                      );
+                    }}
                     disabled={creating}
                     required
-                    className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                    className={fieldErrorClass(
+                      "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                      Boolean(createFieldErrors.delivery_date),
+                    )}
                   />
+                  {createFieldErrors.delivery_date ? (
+                    <p className="mt-1 text-sm text-red-600">
+                      {createFieldErrors.delivery_date}
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -2624,7 +2808,12 @@ function OrdersPageContent() {
               </div>
 
               {createError ? (
-                <p className="text-sm text-neutral-600">{createError}</p>
+                <p className="text-sm text-red-600">{createError}</p>
+              ) : null}
+              {createFieldErrors.parcel_photo ? (
+                <p className="mt-1 text-sm text-red-600">
+                  {createFieldErrors.parcel_photo}
+                </p>
               ) : null}
 
               <div className="flex gap-3 pt-2">
