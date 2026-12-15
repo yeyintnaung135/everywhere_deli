@@ -18,3 +18,134 @@ body {
   font-family: Arial, Helvetica, sans-serif;
   color-scheme: light;
 }
+
+/* Login page motion */
+@keyframes login-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes login-brand-in {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes login-orb-drift {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(18px, -22px) scale(1.06);
+  }
+}
+
+@keyframes login-orb-drift-alt {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(-16px, 14px) scale(1.08);
+  }
+}
+
+@keyframes login-btn-pulse {
+  0%,
+  100% {
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgb(249 115 22 / 0.22);
+  }
+}
+
+.login-shell {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgb(255 237 213 / 0.9), transparent 55%),
+    radial-gradient(900px 500px at 100% 0%, rgb(254 215 170 / 0.55), transparent 50%),
+    #fafafa;
+}
+
+.login-orb {
+  pointer-events: none;
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(40px);
+  opacity: 0.55;
+}
+
+.login-orb-a {
+  top: 12%;
+  left: 8%;
+  width: 220px;
+  height: 220px;
+  background: rgb(251 146 60 / 0.35);
+  animation: login-orb-drift 10s ease-in-out infinite;
+}
+
+.login-orb-b {
+  right: 6%;
+  bottom: 16%;
+  width: 260px;
+  height: 260px;
+  background: rgb(249 115 22 / 0.22);
+  animation: login-orb-drift-alt 12s ease-in-out infinite;
+}
+
+.login-card {
+  animation: login-fade-up 0.55s ease-out both;
+}
+
+.login-brand {
+  animation: login-brand-in 0.5s ease-out both;
+}
+
+.login-form-item {
+  animation: login-fade-up 0.45s ease-out both;
+}
+
+.login-form-item:nth-child(1) {
+  animation-delay: 0.12s;
+}
+
+.login-form-item:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.login-form-item:nth-child(3) {
+  animation-delay: 0.28s;
+}
+
+.login-form-item:nth-child(4) {
+  animation-delay: 0.36s;
+}
+
+.login-submit-busy {
+  animation: login-btn-pulse 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-orb-a,
+  .login-orb-b,
+  .login-card,
+  .login-brand,
+  .login-form-item,
+  .login-submit-busy {
+    animation: none !important;
+  }
+}

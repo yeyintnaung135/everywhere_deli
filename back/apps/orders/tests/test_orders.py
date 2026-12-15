@@ -819,3 +819,100 @@ class OrderAPITests(TestCase):
             format="json",
         )
         self.assertEqual(blocked.status_code, 403)
+
+    def test_export_requires_authentication(self):
+        response = self.client.get("/api/v1/orders/export/")
+        self.assertEqual(response.status_code, 401)
+
+    def test_export_returns_xlsx_attachment(self):
+        from openpyxl import load_workbook
+
+        from apps.orders.export import EXPORT_HEADERS, XLSX_CONTENT_TYPE
+
+        self._auth("staff_user")
+        created = self._create_courier_job()
+        self.assertEqual(created.status_code, 201)
+        order_number = created.data["data"]["order_number"]
+
+        response = self.client.get("/api/v1/orders/export/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], XLSX_CONTENT_TYPE)
+        self.assertIn("attachment;", response["Content-Disposition"])
+        self.assertIn(".xlsx", response["Content-Disposition"])
+
+        workbook = load_workbook(BytesIO(response.content))
+        sheet = workbook.active
+        rows = list(sheet.iter_rows(values_only=True))
+        self.assertEqual(rows[0], EXPORT_HEADERS)
+        numbers = [row[0] for row in rows[1:]]
+        self.assertIn(order_number, numbers)
+
+    def test_export_filters_by_status_and_shop(self):
+        from openpyxl import load_workbook
+
+        self._auth("admin_user")
+        other_shop = Shop.objects.create(name="Other Hub", phone="09777777777")
+        keep = self._create_courier_job()
+        drop_status = self._create_courier_job()
+        drop_shop = self._create_courier_job(shop=other_shop.id)
+        self.assertEqual(keep.status_code, 201)
+        self.assertEqual(drop_status.status_code, 201)
+        self.assertEqual(drop_shop.status_code, 201)
+
+        order_id = drop_status.data["data"]["id"]
+        cancel = self.client.post(f"/api/v1/orders/{order_id}/cancel/")
+        self.assertEqual(cancel.status_code, 200)
+
+        response = self.client.get(
+            "/api/v1/orders/export/",
+            {
+                "status": "pending",
+                "shop": self.shop.id,
+                "payment_type": "cash_paid",
+                "fulfillment_channel": "delivery",
+                "payment_status": "unpaid",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+
+        workbook = load_workbook(BytesIO(response.content))
+        sheet = workbook.active
+        rows = list(sheet.iter_rows(values_only=True))[1:]
+        numbers = {row[0] for row in rows}
+        self.assertIn(keep.data["data"]["order_number"], numbers)
+        self.assertNotIn(drop_status.data["data"]["order_number"], numbers)
+        self.assertNotIn(drop_shop.data["data"]["order_number"], numbers)
+
+    def test_export_filters_by_created_date_range(self):
+        from datetime import datetime, timezone
+
+        from openpyxl import load_workbook
+
+        self._auth("admin_user")
+        nov = self._create_courier_job(note="nov export")
+        dec = self._create_courier_job(note="dec export")
+        self.assertEqual(nov.status_code, 201)
+        self.assertEqual(dec.status_code, 201)
+
+        Order.objects.filter(pk=nov.data["data"]["id"]).update(
+            created_at=datetime(2026, 11, 15, 12, 0, tzinfo=timezone.utc),
+        )
+        Order.objects.filter(pk=dec.data["data"]["id"]).update(
+            created_at=datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc),
+        )
+
+        response = self.client.get(
+            "/api/v1/orders/export/",
+            {"created_from": "2026-12-01", "created_to": "2026-12-31"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            'filename="orders-20261201-20261231.xlsx"',
+            response["Content-Disposition"],
+        )
+
+        workbook = load_workbook(BytesIO(response.content))
+        sheet = workbook.active
+        numbers = {row[0] for row in list(sheet.iter_rows(values_only=True))[1:]}
+        self.assertIn(dec.data["data"]["order_number"], numbers)
+        self.assertNotIn(nov.data["data"]["order_number"], numbers)

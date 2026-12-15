@@ -1,4 +1,4 @@
-import { api } from "@/lib/api";
+import { api, apiBlob, downloadBlob } from "@/lib/api";
 import {
   mapOrder,
   type ApiFulfillmentChannel,
@@ -6,6 +6,7 @@ import {
   type ApiOrder,
   type ApiOrderPaymentType,
   type ApiOrderStatus,
+  type ApiPaymentStatus,
   type OrderRow,
   type OrderStatusLabel,
 } from "@/lib/types";
@@ -18,10 +19,13 @@ export type ListOrdersParams = {
   excludeStatus?: ApiOrderStatus | null;
   shop?: number | null;
   paymentType?: ApiOrderPaymentType | null;
+  paymentStatus?: ApiPaymentStatus | null;
   fulfillmentChannel?: ApiFulfillmentChannel | null;
   createdFrom?: string | null;
   createdTo?: string | null;
 };
+
+export type ExportOrdersParams = Omit<ListOrdersParams, "page" | "pageSize">;
 
 export type ListOrdersResult = {
   orders: OrderRow[];
@@ -205,6 +209,10 @@ function buildOrdersQuery(params: ListOrdersParams): string {
     query.set("payment_type", params.paymentType);
   }
 
+  if (params.paymentStatus) {
+    query.set("payment_status", params.paymentStatus);
+  }
+
   if (params.fulfillmentChannel) {
     query.set("fulfillment_channel", params.fulfillmentChannel);
   }
@@ -221,6 +229,58 @@ function buildOrdersQuery(params: ListOrdersParams): string {
 
   const qs = query.toString();
   return qs ? `/orders/?${qs}` : "/orders/";
+}
+
+function buildOrdersExportQuery(params: ExportOrdersParams): string {
+  const query = new URLSearchParams();
+
+  const search = params.search?.trim();
+  if (search) {
+    query.set("search", search);
+  }
+
+  if (params.status) {
+    query.set("status", params.status);
+  } else if (params.excludeStatus) {
+    query.set("exclude_status", params.excludeStatus);
+  }
+
+  if (params.shop != null) {
+    query.set("shop", String(params.shop));
+  }
+
+  if (params.paymentType) {
+    query.set("payment_type", params.paymentType);
+  }
+
+  if (params.paymentStatus) {
+    query.set("payment_status", params.paymentStatus);
+  }
+
+  if (params.fulfillmentChannel) {
+    query.set("fulfillment_channel", params.fulfillmentChannel);
+  }
+
+  const createdFrom = params.createdFrom?.trim();
+  if (createdFrom) {
+    query.set("created_from", createdFrom);
+  }
+
+  const createdTo = params.createdTo?.trim();
+  if (createdTo) {
+    query.set("created_to", createdTo);
+  }
+
+  const qs = query.toString();
+  return qs ? `/orders/export/?${qs}` : "/orders/export/";
+}
+
+export async function exportOrdersExcel(
+  params: ExportOrdersParams = {},
+): Promise<void> {
+  const { blob, filename } = await apiBlob(buildOrdersExportQuery(params));
+
+  downloadBlob(blob, filename?.trim() || "orders.xlsx");
 }
 
 export async function listOrders(

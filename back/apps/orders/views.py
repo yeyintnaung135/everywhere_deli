@@ -1,7 +1,9 @@
+from django.http import HttpResponse
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.exceptions import NotFound
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.renderers import JSONRenderer
 from rest_framework.views import APIView
 
 from apps.common.pagination import StandardPagination
@@ -9,6 +11,12 @@ from apps.common.permissions import CanManageOrders, IsAdminRole, IsStaffOrAdmin
 from apps.common.responses import success_response
 from apps.common.schema import ERROR_RESPONSES
 from apps.common.validators import get_optional_date_param, get_search_param
+from apps.orders.export import (
+    XLSX_CONTENT_TYPE,
+    XlsxRenderer,
+    export_filename,
+    orders_workbook_bytes,
+)
 from apps.orders.filters import OrderFilter
 from apps.orders.models import FulfillmentChannel, OrderPaymentType, OrderStatus
 from apps.orders.selectors import (
@@ -94,6 +102,12 @@ ORDER_QUERY_PARAMS = [
     ),
     OpenApiParameter("page", int, description="Page number."),
     OpenApiParameter("page_size", int, description="Page size, max 100."),
+]
+
+ORDER_EXPORT_QUERY_PARAMS = [
+    param
+    for param in ORDER_QUERY_PARAMS
+    if param.name not in {"page", "page_size"}
 ]
 
 PAYMENT_QUERY_PARAMS = [
@@ -189,6 +203,50 @@ class OrderStatsView(APIView):
                 ),
             },
         )
+
+
+@extend_schema_view(
+    get=extend_schema(
+        tags=["Orders"],
+        operation_id="orders_export",
+        summary="Export orders to Excel",
+        description=(
+            "Download a filtered orders spreadsheet (.xlsx). Uses the same filters "
+            "as the order list. Not paginated; returns a file attachment."
+        ),
+        parameters=ORDER_EXPORT_QUERY_PARAMS,
+        responses={200: bytes, **ERROR_RESPONSES},
+    ),
+)
+class OrderExportView(APIView):
+    permission_classes = [IsStaffOrAdmin]
+    renderer_classes = [XlsxRenderer, JSONRenderer]
+
+    def get(self, request):
+        created_from = get_optional_date_param(request.query_params, "created_from")
+        created_to = get_optional_date_param(request.query_params, "created_to")
+        queryset = list_orders(
+            search=get_search_param(request.query_params),
+            status=parse_order_status(request.query_params.get("status")),
+            exclude_status=parse_order_status(
+                request.query_params.get("exclude_status"),
+                field_name="exclude_status",
+            ),
+            payment_status=request.query_params.get("payment_status"),
+            customer=request.query_params.get("customer"),
+            shop=request.query_params.get("shop"),
+            payment_type=request.query_params.get("payment_type"),
+            fulfillment_channel=request.query_params.get("fulfillment_channel"),
+        )
+        queryset = OrderFilter(request.query_params, queryset=queryset).qs
+        content = orders_workbook_bytes(queryset)
+        filename = export_filename(
+            created_from=created_from,
+            created_to=created_to,
+        )
+        response = HttpResponse(content, content_type=XLSX_CONTENT_TYPE)
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
 
 
 class OrderListCreateView(APIView):

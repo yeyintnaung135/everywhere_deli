@@ -29,6 +29,7 @@ import {
   countOrders,
   createOrder,
   deleteOrderParcelPhoto,
+  exportOrdersExcel,
   getOrderDetail,
   getOrderStats,
   isAllowedParcelPhoto,
@@ -39,6 +40,7 @@ import {
   updateOrder,
   updateOrderStatus,
   uploadOrderParcelPhoto,
+  type UiOrderStatusFilter,
 } from "@/lib/orders";
 import { createOrderPayment, listOrderPayments } from "@/lib/payments";
 import { listShops } from "@/lib/shops";
@@ -48,6 +50,7 @@ import type {
   ApiOrderStatus,
   ApiPayment,
   ApiPaymentMethod,
+  ApiPaymentStatus,
   ApiShop,
   OrderRow,
 } from "@/lib/types";
@@ -71,6 +74,7 @@ import {
   Truck,
   Wallet,
   Trash2,
+  Download,
 } from "lucide-react";
 
 const translations = {
@@ -200,6 +204,15 @@ const translations = {
     savingJob: "Saving…",
     inactiveShopLocked:
       "This shop is inactive. Restore the shop before updating this order.",
+    export: "Export",
+    exportTitle: "Export orders",
+    exportConfirm: "Download",
+    exporting: "Exporting…",
+    exportError: "Export failed.",
+    allShops: "All shops",
+    allPaymentTypes: "All payment types",
+    allChannels: "All channels",
+    allPaymentStatuses: "All payment statuses",
   },
   my: {
     title: "အော်ဒါများ",
@@ -326,6 +339,15 @@ const translations = {
     savingJob: "သိမ်းနေသည်…",
     inactiveShopLocked:
       "ဤဆိုင်ကို ပိတ်ထားသည်။ အော်ဒါပြင်ရန် ဆိုင်ကို အရင် ပြန်ဖွင့်ပါ။",
+    export: "ထုတ်ယူရန်",
+    exportTitle: "အော်ဒါများ ထုတ်ယူရန်",
+    exportConfirm: "ဒေါင်းလုဒ်",
+    exporting: "ထုတ်ယူနေသည်…",
+    exportError: "ထုတ်ယူရန် မအောင်မြင်ပါ။",
+    allShops: "ဆိုင်အားလုံး",
+    allPaymentTypes: "ငွေပေးအမျိုးအစားအားလုံး",
+    allChannels: "လမ်းကြောင်းအားလုံး",
+    allPaymentStatuses: "ငွေပေးအခြေအနေအားလုံး",
   },
 };
 
@@ -504,6 +526,24 @@ function OrdersPageContent() {
   const [cancelConfirmSource, setCancelConfirmSource] = useState<
     "delete" | "save" | "status" | null
   >(null);
+  const [showExport, setShowExport] = useState(false);
+  const [exportFrom, setExportFrom] = useState("");
+  const [exportTo, setExportTo] = useState("");
+  const [exportStatus, setExportStatus] =
+    useState<UiOrderStatusFilter>("All");
+  const [exportShopId, setExportShopId] = useState("");
+  const [exportPaymentType, setExportPaymentType] = useState<
+    "All" | ApiOrderPaymentType
+  >("All");
+  const [exportChannel, setExportChannel] = useState<
+    "All" | ApiFulfillmentChannel
+  >("All");
+  const [exportPaymentStatus, setExportPaymentStatus] = useState<
+    "All" | ApiPaymentStatus
+  >("All");
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const [exportLoadingShops, setExportLoadingShops] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
@@ -1264,6 +1304,68 @@ function OrdersPageContent() {
     }
   }
 
+  async function openExport() {
+    setExportFrom(createdFrom);
+    setExportTo(createdTo);
+    setExportStatus("All");
+    setExportShopId("");
+    setExportPaymentType("All");
+    setExportChannel("All");
+    setExportPaymentStatus("All");
+    setExportError("");
+    setShowExport(true);
+    setExportLoadingShops(true);
+
+    try {
+      const shopsResult = await listShops({
+        page: 1,
+        pageSize: 100,
+        isActive: true,
+      });
+      setShopOptions(shopsResult.shops);
+    } catch (err) {
+      setExportError(getErrorMessage(err, language));
+    } finally {
+      setExportLoadingShops(false);
+    }
+  }
+
+  function closeExport() {
+    if (exporting) {
+      return;
+    }
+    setShowExport(false);
+    setExportError("");
+  }
+
+  async function handleExportConfirm() {
+    if (exporting) {
+      return;
+    }
+
+    setExporting(true);
+    setExportError("");
+
+    try {
+      const apiStatus = uiStatusToApi(exportStatus);
+      await exportOrdersExcel({
+        createdFrom: exportFrom.trim() || null,
+        createdTo: exportTo.trim() || null,
+        status: apiStatus,
+        shop: exportShopId ? Number(exportShopId) : null,
+        paymentType: exportPaymentType === "All" ? null : exportPaymentType,
+        fulfillmentChannel: exportChannel === "All" ? null : exportChannel,
+        paymentStatus:
+          exportPaymentStatus === "All" ? null : exportPaymentStatus,
+      });
+      setShowExport(false);
+    } catch (err) {
+      setExportError(getErrorMessage(err, language) || t.exportError);
+    } finally {
+      setExporting(false);
+    }
+  }
+
   function closeCreate() {
     if (creating) {
       return;
@@ -1384,6 +1486,15 @@ function OrdersPageContent() {
                   setCurrentPage(1);
                 }}
               />
+
+              <button
+                type="button"
+                onClick={() => void openExport()}
+                className="flex items-center gap-2 rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm font-semibold text-neutral-800 shadow-sm transition hover:bg-neutral-50"
+              >
+                <Download size={18} />
+                {t.export}
+              </button>
 
               {canWrite && (
                 <button
@@ -2921,6 +3032,185 @@ function OrdersPageContent() {
           </div>
         </div>
       )}
+
+      {showExport ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
+          onClick={closeExport}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="export-orders-title"
+          >
+            <div className="mb-5 flex items-start justify-between gap-3">
+              <h2
+                id="export-orders-title"
+                className="text-lg font-bold text-neutral-950"
+              >
+                {t.exportTitle}
+              </h2>
+              <button
+                type="button"
+                onClick={closeExport}
+                disabled={exporting}
+                className="rounded-lg p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 disabled:opacity-40"
+                aria-label={t.close}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <p className="mb-2 text-sm font-medium text-neutral-600">
+                  {globalT.common.dateFrom} / {globalT.common.dateTo}
+                </p>
+                <DateRangeFilter
+                  createdFrom={exportFrom}
+                  createdTo={exportTo}
+                  fromLabel={globalT.common.dateFrom}
+                  toLabel={globalT.common.dateTo}
+                  onCreatedFromChange={setExportFrom}
+                  onCreatedToChange={setExportTo}
+                />
+              </div>
+
+              <label className="block">
+                <span className="mb-1 block text-sm text-neutral-500">
+                  {t.status}
+                </span>
+                <select
+                  value={exportStatus}
+                  onChange={(e) =>
+                    setExportStatus(parseUiStatusFromQuery(e.target.value))
+                  }
+                  disabled={exporting}
+                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm font-medium text-neutral-800 outline-none focus:border-orange-400 disabled:opacity-40"
+                >
+                  <option value="All">{t.allStatus}</option>
+                  <option value="Pending">{t.pendingLabel}</option>
+                  <option value="Confirmed">{t.confirmedLabel}</option>
+                  <option value="Processing">{t.processing}</option>
+                  <option value="Shipping">{t.shipping}</option>
+                  <option value="Completed">{t.completed}</option>
+                  <option value="Cancelled">{t.cancelled}</option>
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="mb-1 block text-sm text-neutral-500">
+                  {t.shop}
+                </span>
+                <select
+                  value={exportShopId}
+                  onChange={(e) => setExportShopId(e.target.value)}
+                  disabled={exporting || exportLoadingShops}
+                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm font-medium text-neutral-800 outline-none focus:border-orange-400 disabled:opacity-40"
+                >
+                  <option value="">{t.allShops}</option>
+                  {shopOptions.map((shop) => (
+                    <option key={shop.id} value={shop.id}>
+                      {shop.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="mb-1 block text-sm text-neutral-500">
+                  {t.paymentType}
+                </span>
+                <select
+                  value={exportPaymentType}
+                  onChange={(e) =>
+                    setExportPaymentType(
+                      e.target.value as "All" | ApiOrderPaymentType,
+                    )
+                  }
+                  disabled={exporting}
+                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm font-medium text-neutral-800 outline-none focus:border-orange-400 disabled:opacity-40"
+                >
+                  <option value="All">{t.allPaymentTypes}</option>
+                  <option value="cash_paid">{t.cashPaid}</option>
+                  <option value="deli_chgs_only">{t.deliChgsOnly}</option>
+                  <option value="package_only">{t.packageOnly}</option>
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="mb-1 block text-sm text-neutral-500">
+                  {t.channel}
+                </span>
+                <select
+                  value={exportChannel}
+                  onChange={(e) =>
+                    setExportChannel(
+                      e.target.value as "All" | ApiFulfillmentChannel,
+                    )
+                  }
+                  disabled={exporting}
+                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm font-medium text-neutral-800 outline-none focus:border-orange-400 disabled:opacity-40"
+                >
+                  <option value="All">{t.allChannels}</option>
+                  <option value="delivery">{t.channelDelivery}</option>
+                  <option value="royal">{t.channelRoyal}</option>
+                  <option value="freelance">{t.channelFreelance}</option>
+                  <option value="gate">{t.channelGate}</option>
+                  <option value="not_delivery">{t.channelNotDelivery}</option>
+                  <option value="return">{t.channelReturn}</option>
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="mb-1 block text-sm text-neutral-500">
+                  {t.payment}
+                </span>
+                <select
+                  value={exportPaymentStatus}
+                  onChange={(e) =>
+                    setExportPaymentStatus(
+                      e.target.value as "All" | ApiPaymentStatus,
+                    )
+                  }
+                  disabled={exporting}
+                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm font-medium text-neutral-800 outline-none focus:border-orange-400 disabled:opacity-40"
+                >
+                  <option value="All">{t.allPaymentStatuses}</option>
+                  <option value="unpaid">{t.unpaid}</option>
+                  <option value="partial">{t.partial}</option>
+                  <option value="paid">{t.paid}</option>
+                </select>
+              </label>
+
+              {exportError ? (
+                <p className="text-sm text-red-600">{exportError}</p>
+              ) : null}
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={closeExport}
+                  disabled={exporting}
+                  className="flex-1 rounded-xl border border-neutral-300 px-4 py-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-50 disabled:opacity-40"
+                >
+                  {t.cancel}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleExportConfirm()}
+                  disabled={exporting || exportLoadingShops}
+                  className="flex-1 rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-40"
+                >
+                  {exporting ? t.exporting : t.exportConfirm}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {cancelConfirmOpen ? (
         <div

@@ -175,3 +175,120 @@ export async function api<T>(
     message: envelope.message,
   };
 }
+
+export type ApiBlobResult = {
+  blob: Blob;
+  filename: string | null;
+};
+
+export function parseContentDispositionFilename(
+  header: string | null | undefined,
+): string | null {
+  if (!header) {
+    return null;
+  }
+
+  const utf8Match = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(header);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim().replace(/^"|"$/g, ""));
+    } catch {
+      return utf8Match[1].trim().replace(/^"|"$/g, "");
+    }
+  }
+
+  const plainMatch = /filename\s*=\s*("?)([^";]+)\1/i.exec(header);
+  if (plainMatch?.[2]) {
+    return plainMatch[2].trim();
+  }
+
+  return null;
+}
+
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.rel = "noopener";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+export async function apiBlob(
+  path: string,
+  options: ApiOptions = {},
+): Promise<ApiBlobResult> {
+  const {
+    auth = true,
+    skipRefresh = false,
+    json,
+    headers: initHeaders,
+    body: initBody,
+    ...rest
+  } = options;
+
+  const headers = new Headers(initHeaders);
+
+  if (!headers.has("Accept")) {
+    headers.set("Accept", "*/*");
+  }
+
+  let body = initBody;
+
+  if (json !== undefined) {
+    headers.set("Content-Type", "application/json");
+    body = JSON.stringify(json);
+  } else if (body instanceof FormData) {
+    headers.delete("Content-Type");
+  }
+
+  if (auth) {
+    const access = getAccessToken();
+
+    if (access) {
+      headers.set("Authorization", `Bearer ${access}`);
+    }
+  }
+
+  const response = await fetch(buildUrl(path), {
+    ...rest,
+    headers,
+    body,
+  });
+
+  if (response.status === 401 && auth && !skipRefresh) {
+    const refreshed = await refreshAccessToken();
+
+    if (refreshed) {
+      return apiBlob(path, { ...options, skipRefresh: true });
+    }
+
+    notifySessionExpired();
+  }
+
+  if (!response.ok) {
+    const envelope = await parseEnvelope(response);
+    const message =
+      envelope?.message ||
+      (response.status === 401
+        ? "Authentication required."
+        : `Request failed (${response.status}).`);
+
+    throw new ApiError(
+      message,
+      response.status,
+      (envelope?.errors as Record<string, unknown>) || {},
+      envelope,
+    );
+  }
+
+  const blob = await response.blob();
+  const filename = parseContentDispositionFilename(
+    response.headers.get("Content-Disposition"),
+  );
+
+  return { blob, filename };
+}

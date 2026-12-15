@@ -138,6 +138,7 @@ const updateOrderStatus = vi.fn();
 const cancelOrder = vi.fn();
 const uploadOrderParcelPhoto = vi.fn();
 const deleteOrderParcelPhoto = vi.fn();
+const exportOrdersExcel = vi.fn();
 const listShops = vi.fn();
 const listOrderPayments = vi.fn();
 const createOrderPayment = vi.fn();
@@ -187,6 +188,7 @@ vi.mock("@/lib/orders", async () => {
       uploadOrderParcelPhoto(...args),
     deleteOrderParcelPhoto: (...args: unknown[]) =>
       deleteOrderParcelPhoto(...args),
+    exportOrdersExcel: (...args: unknown[]) => exportOrdersExcel(...args),
   };
 });
 
@@ -263,10 +265,12 @@ describe("OrdersPage", () => {
     cancelOrder.mockReset();
     uploadOrderParcelPhoto.mockReset();
     deleteOrderParcelPhoto.mockReset();
+    exportOrdersExcel.mockReset();
     listShops.mockReset();
     listOrderPayments.mockReset();
     createOrderPayment.mockReset();
     vi.spyOn(window, "confirm").mockReturnValue(true);
+    exportOrdersExcel.mockResolvedValue(undefined);
 
     listOrders.mockImplementation(async (params = {}) => filterOrders(params));
 
@@ -884,6 +888,85 @@ describe("OrdersPage", () => {
 
     await waitFor(() => {
       expect(deleteOrderParcelPhoto).toHaveBeenCalledWith(4);
+    });
+  });
+
+  it("opens the export modal from the Export button", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1024");
+
+    await user.click(screen.getByRole("button", { name: "ထုတ်ယူရန်" }));
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "အော်ဒါများ ထုတ်ယူရန်",
+    });
+    expect(dialog).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "ဒေါင်းလုဒ်" }),
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(listShops).toHaveBeenCalledWith(
+        expect.objectContaining({
+          page: 1,
+          pageSize: 100,
+          isActive: true,
+        }),
+      );
+    });
+
+    expect(within(dialog).getByRole("option", { name: "ဆိုင်အားလုံး" })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("option", { name: "အခြေအနေအားလုံး" }),
+    ).toBeInTheDocument();
+  });
+
+  it("downloads excel when export confirm is clicked with filters", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1024");
+
+    await user.click(screen.getByRole("button", { name: "ထုတ်ယူရန်" }));
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "အော်ဒါများ ထုတ်ယူရန်",
+    });
+
+    await waitFor(() => {
+      expect(listShops).toHaveBeenCalled();
+    });
+
+    const selects = within(dialog).getAllByRole("combobox");
+    // status, shop, payment type, channel, payment status
+    await user.selectOptions(selects[0], "Pending");
+    await user.selectOptions(selects[1], "1");
+    await user.selectOptions(selects[2], "cash_paid");
+    await user.selectOptions(selects[3], "delivery");
+    await user.selectOptions(selects[4], "unpaid");
+
+    await user.click(within(dialog).getByRole("button", { name: "ဒေါင်းလုဒ်" }));
+
+    await waitFor(() => {
+      expect(exportOrdersExcel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "pending",
+          shop: 1,
+          paymentType: "cash_paid",
+          fulfillmentChannel: "delivery",
+          paymentStatus: "unpaid",
+          createdFrom: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+          createdTo: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: "အော်ဒါများ ထုတ်ယူရန်" }),
+      ).not.toBeInTheDocument();
     });
   });
 });

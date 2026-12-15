@@ -77,9 +77,12 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-neutral-50 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-8 shadow-sm">
-        <div className="mb-8 flex flex-col items-center text-center">
+    <div className="login-shell flex min-h-screen items-center justify-center px-4">
+      <div className="login-orb login-orb-a" aria-hidden />
+      <div className="login-orb login-orb-b" aria-hidden />
+
+      <div className="login-card relative z-10 w-full max-w-md rounded-2xl border border-neutral-200/80 bg-white/95 p-8 shadow-sm backdrop-blur-sm">
+        <div className="login-brand mb-8 flex flex-col items-center text-center">
           <Image
             src="/icons/icon-192.png"
             alt="Hopohdepoh Delivery"
@@ -95,7 +98,7 @@ export default function LoginPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          <div>
+          <div className="login-form-item">
             <label
               htmlFor="username"
               className="mb-1.5 block text-sm font-medium text-neutral-700"
@@ -122,7 +125,7 @@ export default function LoginPage() {
             ) : null}
           </div>
 
-          <div>
+          <div className="login-form-item">
             <label
               htmlFor="password"
               className="mb-1.5 block text-sm font-medium text-neutral-700"
@@ -150,21 +153,25 @@ export default function LoginPage() {
           </div>
 
           {error ? (
-            <p className="text-sm text-red-600" role="alert">
+            <p className="login-form-item text-sm text-red-600" role="alert">
               {error}
             </p>
           ) : null}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="flex w-full items-center justify-center rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {submitting ? t.signingIn : t.signIn}
-          </button>
+          <div className="login-form-item">
+            <button
+              type="submit"
+              disabled={submitting}
+              className={`flex w-full items-center justify-center rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-60 ${
+                submitting ? "login-submit-busy" : ""
+              }`}
+            >
+              {submitting ? t.signingIn : t.signIn}
+            </button>
+          </div>
         </form>
 
-        <div className="mt-4">
+        <div className="login-form-item mt-4">
           <InstallAppButton />
         </div>
       </div>
