@@ -25,7 +25,8 @@ export function usePersistedDateRange() {
     ),
   );
 
-  // Restore kept range after mount when URL has no dates (avoids SSR mismatch).
+  // Restore kept range / current month after mount when URL has no dates
+  // (avoids SSR mismatch and Next.js prerender `new Date()` errors).
   useEffect(() => {
     const fromParam = searchParams.get("created_from");
     const toParam = searchParams.get("created_to");
@@ -34,7 +35,7 @@ export function usePersistedDateRange() {
       return;
     }
 
-    const restored = resolvePersistedDateRange(null, null);
+    const restored = resolvePersistedDateRange(null, null, new Date());
     setCreatedFrom(restored.createdFrom);
     setCreatedTo(restored.createdTo);
     setReady(true);

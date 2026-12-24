@@ -45,7 +45,7 @@ export function formatDateRangeLabel(
 }
 
 /** First and last calendar day of the month containing `now` (local). */
-export function currentMonthDateRange(now: Date = new Date()): DateRange {
+export function currentMonthDateRange(now: Date): DateRange {
   const year = now.getFullYear();
   const month = now.getMonth();
   const from = new Date(year, month, 1);
@@ -105,27 +105,25 @@ export function writeStoredDateRange(range: DateRange): void {
 }
 
 /**
- * Resolve from URL when present; otherwise current month.
- * Callers restore from sessionStorage after mount when URL has no dates.
+ * Resolve from URL when present; otherwise empty.
+ * Callers apply sessionStorage / current month after mount (avoid `new Date()`
+ * during Next.js prerender of Client Components).
  */
 export function resolveDateRangeFromQuery(
   fromRaw: string | null | undefined,
   toRaw: string | null | undefined,
-  now: Date = new Date(),
 ): DateRange {
-  const createdFrom = parseDateQuery(fromRaw);
-  const createdTo = parseDateQuery(toRaw);
-  if (createdFrom || createdTo) {
-    return { createdFrom, createdTo };
-  }
-  return currentMonthDateRange(now);
+  return {
+    createdFrom: parseDateQuery(fromRaw),
+    createdTo: parseDateQuery(toRaw),
+  };
 }
 
-/** URL first, then kept session range, else current month. */
+/** URL first, then kept session range, else current month for `now`. */
 export function resolvePersistedDateRange(
   fromRaw: string | null | undefined,
   toRaw: string | null | undefined,
-  now: Date = new Date(),
+  now: Date,
 ): DateRange {
   const createdFrom = parseDateQuery(fromRaw);
   const createdTo = parseDateQuery(toRaw);
@@ -134,7 +132,7 @@ export function resolvePersistedDateRange(
   }
 
   const stored = readStoredDateRange();
-  if (stored) {
+  if (stored && (stored.createdFrom || stored.createdTo)) {
     return stored;
   }
 
@@ -176,13 +174,20 @@ export function buildDashboardHref(options: {
   return qs ? `/?${qs}` : "/";
 }
 
-/** Href for sidebar/nav that keeps the last chosen date range. */
+/**
+ * Href for sidebar/nav that keeps the last chosen date range.
+ * When nothing is stored yet, returns the bare path (no `new Date()` during prerender).
+ */
 export function navHrefWithStoredDateRange(href: string): string {
   if (href !== "/" && href !== "/orders") {
     return href;
   }
 
-  const range = readStoredDateRange() ?? currentMonthDateRange();
+  const range = readStoredDateRange();
+  if (!range || (!range.createdFrom && !range.createdTo)) {
+    return href;
+  }
+
   if (href === "/orders") {
     return buildOrdersHref(range);
   }

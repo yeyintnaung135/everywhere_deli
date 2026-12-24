@@ -5,6 +5,7 @@ import {
   currentMonthDateRange,
   formatDateInput,
   formatDateRangeLabel,
+  navHrefWithStoredDateRange,
   resolveDateRangeFromQuery,
   resolvePersistedDateRange,
   writeStoredDateRange,
@@ -23,17 +24,14 @@ describe("dateRange", () => {
     expect(formatDateInput(new Date(2026, 0, 5))).toBe("2026-01-05");
   });
 
-  it("uses query dates when valid, otherwise current month", () => {
-    const now = new Date(2026, 11, 14);
-    expect(
-      resolveDateRangeFromQuery("2026-11-01", "2026-11-30", now),
-    ).toEqual({
+  it("uses query dates when valid, otherwise empty until mount restore", () => {
+    expect(resolveDateRangeFromQuery("2026-11-01", "2026-11-30")).toEqual({
       createdFrom: "2026-11-01",
       createdTo: "2026-11-30",
     });
-    expect(resolveDateRangeFromQuery(null, null, now)).toEqual({
-      createdFrom: "2026-12-01",
-      createdTo: "2026-12-31",
+    expect(resolveDateRangeFromQuery(null, null)).toEqual({
+      createdFrom: "",
+      createdTo: "",
     });
   });
 
@@ -59,5 +57,15 @@ describe("dateRange", () => {
         createdTo: "2026-11-30",
       }),
     ).toBe("/orders?created_from=2026-11-01&created_to=2026-11-30");
+    expect(navHrefWithStoredDateRange("/orders")).toBe(
+      "/orders?created_from=2026-11-01&created_to=2026-11-30",
+    );
+  });
+
+  it("returns bare nav hrefs when no date range is stored", () => {
+    sessionStorage.clear();
+    expect(navHrefWithStoredDateRange("/")).toBe("/");
+    expect(navHrefWithStoredDateRange("/orders")).toBe("/orders");
+    expect(navHrefWithStoredDateRange("/customers")).toBe("/customers");
   });
 });
