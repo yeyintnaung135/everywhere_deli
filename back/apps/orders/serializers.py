@@ -579,8 +579,8 @@ class OrderStatsSerializer(serializers.Serializer):
         max_digits=14,
         decimal_places=2,
         help_text=(
-            "Sum of collect amounts (total_amount) for orders not yet delivered "
-            "(excluding completed and cancelled)."
+            "Sum of original amounts for non-cancelled orders with no shop "
+            "settlement date (cash_paid_at)."
         ),
     )
     total_collect_amount = serializers.DecimalField(

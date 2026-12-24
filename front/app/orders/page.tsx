@@ -98,6 +98,7 @@ const translations = {
     date: "Created",
     original: "Original Amt",
     deliveryFee: "Deli Fee",
+    royalChgs: "Royal Chgs",
     amount: "Collect Amt",
     channel: "Channel",
     paymentType: "Pay Type",
@@ -234,6 +235,7 @@ const translations = {
     date: "ဖန်တီးရက်",
     original: "မူရင်းငွေ",
     deliveryFee: "ပို့ဆောင်ခ",
+    royalChgs: "Royal Chgs",
     amount: "ကောက်ခံငွေ",
     channel: "လမ်းကြောင်း",
     paymentType: "ငွေပေးအမျိုးအစား",
@@ -448,6 +450,9 @@ function OrdersPageContent() {
   const [status, setStatus] = useState(() =>
     parseUiStatusFromQuery(searchParams.get("status")),
   );
+  const [channelFilter, setChannelFilter] = useState<
+    "All" | ApiFulfillmentChannel
+  >("All");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
   const [selectedOrder, setSelectedOrder] = useState<OrderRow | null>(null);
@@ -487,6 +492,7 @@ function OrdersPageContent() {
   const [createDeliveryDate, setCreateDeliveryDate] = useState("");
   const [createOriginalAmount, setCreateOriginalAmount] = useState("");
   const [createDeliveryFee, setCreateDeliveryFee] = useState("");
+  const [createRoyalChgs, setCreateRoyalChgs] = useState("");
   const [createPaymentType, setCreatePaymentType] =
     useState<ApiOrderPaymentType>("cash_paid");
   const [createChannel, setCreateChannel] =
@@ -511,6 +517,7 @@ function OrdersPageContent() {
   const [editDeliveryDate, setEditDeliveryDate] = useState("");
   const [editOriginalAmount, setEditOriginalAmount] = useState("");
   const [editDeliveryFee, setEditDeliveryFee] = useState("");
+  const [editRoyalChgs, setEditRoyalChgs] = useState("");
   const [editPaymentType, setEditPaymentType] =
     useState<ApiOrderPaymentType>("cash_paid");
   const [editChannel, setEditChannel] =
@@ -650,6 +657,7 @@ function OrdersPageContent() {
           search,
           status: apiStatus,
           excludeStatus: apiStatus ? null : "cancelled",
+          fulfillmentChannel: channelFilter === "All" ? null : channelFilter,
           createdFrom: createdFrom || null,
           createdTo: createdTo || null,
         });
@@ -688,6 +696,7 @@ function OrdersPageContent() {
     pageSize,
     search,
     status,
+    channelFilter,
     createdFrom,
     createdTo,
     reloadToken,
@@ -823,6 +832,7 @@ function OrdersPageContent() {
     delivery_date: string | null;
     original_amount: string;
     delivery_fee: string;
+    royal_amount?: string;
     payment_type?: ApiOrderPaymentType;
     fulfillment_channel?: ApiFulfillmentChannel;
     note: string;
@@ -843,6 +853,11 @@ function OrdersPageContent() {
     setEditDeliveryFee(
       detail.delivery_fee && Number(detail.delivery_fee) !== 0
         ? String(Number(detail.delivery_fee))
+        : "",
+    );
+    setEditRoyalChgs(
+      detail.royal_amount && Number(detail.royal_amount) !== 0
+        ? String(Number(detail.royal_amount))
         : "",
     );
     setEditPaymentType(detail.payment_type ?? "cash_paid");
@@ -964,6 +979,7 @@ function OrdersPageContent() {
           editChannel === "delivery" ? editDeliveryDate || null : null,
         original_amount: editOriginalAmount || "0",
         delivery_fee: editDeliveryFee || "0",
+        royal_amount: editChannel === "royal" ? editRoyalChgs || "0" : "0",
         payment_type: editPaymentType,
         fulfillment_channel: editChannel,
         note: editNote,
@@ -1250,6 +1266,7 @@ function OrdersPageContent() {
     setCreateDeliveryDate(todayInputValue());
     setCreateOriginalAmount("");
     setCreateDeliveryFee("");
+    setCreateRoyalChgs("");
     setCreatePaymentType("cash_paid");
     setCreateChannel("delivery");
     setCreateNote("");
@@ -1419,6 +1436,8 @@ function OrdersPageContent() {
           createChannel === "delivery" ? createDeliveryDate || null : null,
         original_amount: createOriginalAmount || "0",
         delivery_fee: createDeliveryFee || "0",
+        royal_amount:
+          createChannel === "royal" ? createRoyalChgs || "0" : undefined,
         payment_type: createPaymentType,
         fulfillment_channel: createChannel,
         note: createNote,
@@ -1585,6 +1604,32 @@ function OrdersPageContent() {
                     <option value="Shipping">{t.shipping}</option>
                     <option value="Completed">{t.completed}</option>
                     <option value="Cancelled">{t.cancelled}</option>
+                  </select>
+
+                  <ChevronDown size={14} className="text-neutral-500" />
+                </div>
+
+                <div className="flex items-center gap-2 rounded-xl border border-neutral-300 bg-white px-3">
+                  <Filter size={16} className="text-neutral-500" />
+
+                  <select
+                    value={channelFilter}
+                    onChange={(e) => {
+                      setChannelFilter(
+                        e.target.value as "All" | ApiFulfillmentChannel,
+                      );
+                      setCurrentPage(1);
+                    }}
+                    aria-label={t.channel}
+                    className="bg-transparent py-2.5 text-sm font-medium text-neutral-800 outline-none"
+                  >
+                    <option value="All">{t.allChannels}</option>
+                    <option value="delivery">{t.channelDelivery}</option>
+                    <option value="royal">{t.channelRoyal}</option>
+                    <option value="freelance">{t.channelFreelance}</option>
+                    <option value="gate">{t.channelGate}</option>
+                    <option value="not_delivery">{t.channelNotDelivery}</option>
+                    <option value="return">{t.channelReturn}</option>
                   </select>
 
                   <ChevronDown size={14} className="text-neutral-500" />
@@ -2125,6 +2170,23 @@ function OrdersPageContent() {
                       />
                     </div>
                   </div>
+
+                  {editChannel === "royal" ? (
+                    <div>
+                      <label className="mb-1 block text-neutral-500">
+                        {t.royalChgs}
+                      </label>
+                      <input
+                        value={editRoyalChgs}
+                        onChange={(e) => setEditRoyalChgs(e.target.value)}
+                        disabled={savingJob || detailLoading}
+                        inputMode="decimal"
+                        placeholder="0"
+                        aria-label={t.royalChgs}
+                        className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                      />
+                    </div>
+                  ) : null}
 
                   <p className="text-sm text-neutral-600">
                     {t.amount}:{" "}
@@ -2959,6 +3021,23 @@ function OrdersPageContent() {
                   </select>
                 </div>
               </div>
+
+              {createChannel === "royal" ? (
+                <div>
+                  <label className="mb-1 block text-sm text-neutral-500">
+                    {t.royalChgs}
+                  </label>
+                  <input
+                    value={createRoyalChgs}
+                    onChange={(e) => setCreateRoyalChgs(e.target.value)}
+                    disabled={creating}
+                    inputMode="decimal"
+                    placeholder="0"
+                    aria-label={t.royalChgs}
+                    className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                  />
+                </div>
+              ) : null}
 
               {createChannel === "delivery" ? (
                 <div>

@@ -133,6 +133,20 @@ class OrderAPITests(TestCase):
         self.assertEqual(data["items"], [])
         self.assertEqual(data["payment_status"], "unpaid")
 
+    def test_create_royal_channel_stores_royal_amount_without_changing_collect(self):
+        self._auth("staff_user")
+        response = self._create_courier_job(
+            fulfillment_channel="royal",
+            royal_amount="3500.00",
+        )
+        self.assertEqual(response.status_code, 201)
+        data = response.data["data"]
+        self.assertEqual(data["fulfillment_channel"], "royal")
+        self.assertEqual(data["royal_amount"], "3500.00")
+        self.assertEqual(data["original_amount"], "40800.00")
+        self.assertEqual(data["delivery_fee"], "4500.00")
+        self.assertEqual(data["total_amount"], "45300.00")
+
     def test_create_requires_shop_and_customer(self):
         self._auth("staff_user")
         missing_shop = self.client.post(
@@ -419,20 +433,23 @@ class OrderAPITests(TestCase):
             Decimal(delivery_fee),
         )
 
-    def test_order_stats_outstanding_debt_sums_undelivered_collect_amounts(self):
+    def test_order_stats_outstanding_debt_sums_unsettled_original_amounts(self):
         self._auth("admin_user")
-        pending = self._create_courier_job(total_amount="10000.00")
-        shipping = self._create_courier_job(total_amount="20000.00")
-        completed = self._create_courier_job(total_amount="30000.00")
-        cancelled = self._create_courier_job(total_amount="40000.00")
+        pending = self._create_courier_job(original_amount="10000.00")
+        shipping = self._create_courier_job(original_amount="20000.00")
+        completed = self._create_courier_job(original_amount="30000.00")
+        cancelled = self._create_courier_job(original_amount="40000.00")
+        settled = self._create_courier_job(original_amount="50000.00")
         self.assertEqual(pending.status_code, 201)
         self.assertEqual(shipping.status_code, 201)
         self.assertEqual(completed.status_code, 201)
         self.assertEqual(cancelled.status_code, 201)
+        self.assertEqual(settled.status_code, 201)
 
         ship_id = shipping.data["data"]["id"]
         done_id = completed.data["data"]["id"]
         cancel_id = cancelled.data["data"]["id"]
+        settled_id = settled.data["data"]["id"]
 
         self.assertEqual(
             self.client.post(
@@ -458,14 +475,23 @@ class OrderAPITests(TestCase):
             ).status_code,
             200,
         )
+        self.assertEqual(
+            self.client.patch(
+                f"/api/v1/orders/{settled_id}/",
+                {"cash_paid_at": "2026-12-08", "cash_paid_amount": "50000.00"},
+                format="json",
+            ).status_code,
+            200,
+        )
 
         stats = self.client.get("/api/v1/orders/stats/")
         self.assertEqual(stats.status_code, 200)
-        # pending 10000 + shipping 20000; completed/cancelled excluded
+        # pending + shipping + completed unsettled original amounts; cancelled/settled excluded
         self.assertEqual(
             Decimal(stats.data["data"]["outstanding_debt"]),
-            Decimal(pending.data["data"]["total_amount"])
-            + Decimal(shipping.data["data"]["total_amount"]),
+            Decimal(pending.data["data"]["original_amount"])
+            + Decimal(shipping.data["data"]["original_amount"])
+            + Decimal(completed.data["data"]["original_amount"]),
         )
 
     def test_order_stats_total_collect_amount_excludes_cancelled(self):
@@ -537,6 +563,10 @@ class OrderAPITests(TestCase):
         self.assertEqual(
             Decimal(stats.data["data"]["total_collect_amount"]),
             Decimal(dec.data["data"]["total_amount"]),
+        )
+        self.assertEqual(
+            Decimal(stats.data["data"]["outstanding_debt"]),
+            Decimal(dec.data["data"]["original_amount"]),
         )
 
     def test_status_can_change_to_any_value(self):

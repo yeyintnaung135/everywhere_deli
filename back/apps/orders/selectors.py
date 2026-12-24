@@ -124,17 +124,17 @@ def cash_delivery_revenue(*, created_from=None, created_to=None):
 
 def outstanding_debt(*, created_from=None, created_to=None):
     """
-    Outstanding Debt: sum of collect amounts (total_amount) for orders
-    that are not yet delivered (not completed or cancelled).
+    Outstanding Debt: sum of original amounts for non-cancelled orders
+    that have not been settled with the shop (cash_paid_at is empty).
     """
     total = (
         _filter_created_range(
-            Order.objects.exclude(
-                status__in=[OrderStatus.COMPLETED, OrderStatus.CANCELLED],
+            Order.objects.filter(cash_paid_at__isnull=True).exclude(
+                status=OrderStatus.CANCELLED,
             ),
             created_from=created_from,
             created_to=created_to,
-        ).aggregate(total=Sum("total_amount"))["total"]
+        ).aggregate(total=Sum("original_amount"))["total"]
     )
     return total or ZERO
 

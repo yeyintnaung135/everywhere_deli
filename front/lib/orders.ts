@@ -44,6 +44,7 @@ export type CreateOrderInput = {
   original_amount?: string;
   delivery_fee?: string;
   total_amount?: string;
+  royal_amount?: string;
   payment_type?: ApiOrderPaymentType;
   fulfillment_channel?: ApiFulfillmentChannel;
   note?: string;
@@ -341,6 +342,10 @@ export async function createOrder(input: CreateOrderInput): Promise<OrderRow> {
 
   if (input.delivery_fee != null && input.delivery_fee !== "") {
     payload.delivery_fee = input.delivery_fee;
+  }
+
+  if (input.royal_amount != null && input.royal_amount !== "") {
+    payload.royal_amount = input.royal_amount;
   }
 
   if (input.total_amount != null && input.total_amount !== "") {

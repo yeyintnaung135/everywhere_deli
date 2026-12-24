@@ -160,8 +160,8 @@ def _order_payload(order, request, *, detail=True):
         description=(
             "Dashboard stats. total_revenue is the sum of delivery fees for "
             "non-cancelled orders that have at least one completed Cash payment. "
-            "outstanding_debt is the sum of collect amounts for orders not yet "
-            "delivered (excluding completed and cancelled). "
+            "outstanding_debt is the sum of original amounts for non-cancelled "
+            "orders with no shop settlement date (cash_paid_at). "
             "total_collect_amount is the sum of collect amounts for all "
             "non-cancelled orders. Optional created_from / created_to "
             "(YYYY-MM-DD) limit stats to orders created in that range."

@@ -68,6 +68,7 @@ const apiOrders: ApiOrder[] = [
     },
     status: "processing",
     total_amount: "85000.00",
+    fulfillment_channel: "royal",
   }),
   makeOrder({
     id: 3,
@@ -215,6 +216,7 @@ function filterOrders(params: {
   search?: string;
   status?: string | null;
   excludeStatus?: string | null;
+  fulfillmentChannel?: string | null;
 }) {
   const page = params.page ?? 1;
   const pageSize = params.pageSize ?? 5;
@@ -226,6 +228,12 @@ function filterOrders(params: {
     rows = rows.filter((order) => order.status === params.status);
   } else if (params.excludeStatus) {
     rows = rows.filter((order) => order.status !== params.excludeStatus);
+  }
+
+  if (params.fulfillmentChannel) {
+    rows = rows.filter(
+      (order) => order.fulfillment_channel === params.fulfillmentChannel,
+    );
   }
 
   if (search) {
@@ -403,6 +411,26 @@ describe("OrdersPage", () => {
           createdTo: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
         }),
       );
+    });
+  });
+
+  it("filters orders by channel", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1024");
+
+    await user.selectOptions(screen.getByLabelText("လမ်းကြောင်း"), "royal");
+
+    await waitFor(() => {
+      expect(listOrders).toHaveBeenCalledWith(
+        expect.objectContaining({ fulfillmentChannel: "royal" }),
+      );
+    });
+
+    expect(await screen.findByText("ORD-1025")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText("ORD-1024")).not.toBeInTheDocument();
     });
   });
 
@@ -657,6 +685,108 @@ describe("OrdersPage", () => {
       expect(createOrder).toHaveBeenCalledWith(
         expect.not.objectContaining({
           customer: expect.anything(),
+        }),
+      );
+    });
+  });
+
+  it("shows Royal Chgs when create channel is royal and keeps collect amount unchanged", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1024");
+
+    await user.click(screen.getByRole("button", { name: "အော်ဒါအသစ်" }));
+
+    const dialog = screen.getByRole("heading", {
+      name: "ပို့ဆောင်မှုအော်ဒါအသစ်",
+    }).parentElement?.parentElement as HTMLElement;
+
+    expect(within(dialog).queryByText("Royal Chgs")).not.toBeInTheDocument();
+
+    await user.selectOptions(
+      within(dialog).getAllByRole("combobox")[0],
+      "1",
+    );
+    await user.type(
+      within(dialog).getByPlaceholderText("လက်ခံသူအမည် ရိုက်ထည့်ရန်"),
+      "မောင်မောင်",
+    );
+    await user.type(
+      within(dialog).getByPlaceholderText("09xxxxxxxxx"),
+      "09998887766",
+    );
+
+    const channelSelect = within(dialog)
+      .getAllByRole("combobox")
+      .find((el) =>
+        Array.from((el as HTMLSelectElement).options).some(
+          (option) => option.value === "royal",
+        ),
+      ) as HTMLSelectElement;
+    await user.selectOptions(channelSelect, "royal");
+
+    expect(within(dialog).getByText("Royal Chgs")).toBeInTheDocument();
+
+    const amountInputs = within(dialog).getAllByPlaceholderText("0");
+    await user.type(amountInputs[0], "40800");
+    await user.type(amountInputs[1], "4500");
+    await user.type(amountInputs[2], "3500");
+
+    expect(within(dialog).getByText(/45,300/)).toBeInTheDocument();
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "အော်ဒါဖန်တီးရန်" }),
+    );
+
+    await waitFor(() => {
+      expect(createOrder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          original_amount: "40800",
+          delivery_fee: "4500",
+          royal_amount: "3500",
+          fulfillment_channel: "royal",
+        }),
+      );
+    });
+  });
+
+  it("saves Royal Chgs from order edit when channel is royal", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1027");
+
+    await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
+    expect(
+      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
+    ).toBeInTheDocument();
+
+    const dialog = screen.getByRole("heading", {
+      name: "အော်ဒါအချက်အလက်",
+    }).parentElement?.parentElement as HTMLElement;
+
+    const channelSelect = within(dialog)
+      .getAllByRole("combobox")
+      .find((el) =>
+        Array.from((el as HTMLSelectElement).options).some(
+          (option) => option.value === "royal",
+        ),
+      ) as HTMLSelectElement;
+    await user.selectOptions(channelSelect, "royal");
+
+    const royalInput = within(dialog).getByLabelText("Royal Chgs");
+    await user.clear(royalInput);
+    await user.type(royalInput, "2800");
+
+    await user.click(within(dialog).getByRole("button", { name: "အော်ဒါသိမ်းရန်" }));
+
+    await waitFor(() => {
+      expect(updateOrder).toHaveBeenCalledWith(
+        4,
+        expect.objectContaining({
+          fulfillment_channel: "royal",
+          royal_amount: "2800",
         }),
       );
     });
