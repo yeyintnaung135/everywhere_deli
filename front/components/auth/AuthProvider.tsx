@@ -11,7 +11,9 @@ import {
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
+import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ApiError, setSessionExpiredHandler } from "@/lib/api";
+import { uiCopy } from "@/lib/bilingual";
 import {
   hasStoredSession,
   login as loginRequest,
@@ -150,6 +152,7 @@ export function useAuth() {
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const { status, isAuthenticated } = useAuth();
+  const { language } = useLanguage();
   const pathname = usePathname();
   const router = useRouter();
   const isLoginRoute = pathname === "/login";
@@ -176,8 +179,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   const gateMessage =
     status === "loading"
-      ? "Loading…"
-      : "Redirecting…";
+      ? uiCopy(language, { en: "Loading…", my: "ဖွင့်နေသည်…" })
+      : uiCopy(language, { en: "Redirecting…", my: "ပြန်ညွှန်းနေသည်…" });
 
   // Always keep `{children}` in the tree so Next.js instant-navigation
   // validation (cacheComponents) can see route segments.

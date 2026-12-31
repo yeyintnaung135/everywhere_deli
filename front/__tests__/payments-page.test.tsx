@@ -175,7 +175,7 @@ describe("PaymentsPage", () => {
     renderWithLanguage(<PaymentsPage />);
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "ငွေပေးချေမှုများ" }),
+      screen.getByRole("heading", { level: 1, name: /ငွေပေးချေမှုများ/ }),
     ).toBeInTheDocument();
 
     expect(await screen.findByText("ED-1001")).toBeInTheDocument();
@@ -190,7 +190,7 @@ describe("PaymentsPage", () => {
     await screen.findByText("ED-1001");
 
     await user.type(
-      screen.getByPlaceholderText("အော်ဒါ၊ ကိုးကား၊ မှတ်ချက်ရှာရန်..."),
+      screen.getByPlaceholderText(/အလုပ်၊ ကိုးကား၊ မှတ်ချက်ရှာရန်/),
       "ED-1002",
     );
 
@@ -215,7 +215,7 @@ describe("PaymentsPage", () => {
     await user.click(screen.getByRole("button", { name: "View ED-1001" }));
 
     expect(
-      screen.getByRole("heading", { name: "ငွေပေးချေမှုအချက်အလက်" }),
+      screen.getByRole("heading", { name: /ငွေပေးချေမှုအချက်အလက်/ }),
     ).toBeInTheDocument();
     expect(screen.getAllByText("R-1").length).toBeGreaterThan(0);
     expect(screen.getByText("First collect")).toBeInTheDocument();

@@ -23,12 +23,16 @@ export type ApiListMeta = {
   page_size: number;
 };
 
+export const DEFAULT_LOCATION = "Yangon";
+
 export type ApiCustomer = {
   id: number;
   name: string;
   phone: string;
   phone2?: string;
   address: string;
+  city?: string;
+  township?: string;
   note: string;
   is_active: boolean;
   created_at: string;
@@ -94,6 +98,8 @@ export type ApiOrderCustomer = {
   phone: string;
   phone2?: string;
   address?: string;
+  city?: string;
+  township?: string;
   is_active: boolean;
 };
 
@@ -166,6 +172,8 @@ export type CustomerRow = {
   phone: string;
   email: string;
   address: string;
+  city: string;
+  township: string;
   totalOrders: number | null;
   totalSpent: number | null;
   status: CustomerStatus;
@@ -191,6 +199,8 @@ export type OrderRow = {
   phone: string;
   phone2: string;
   address: string;
+  city: string;
+  township: string;
   pickupDate: string;
   deliveryDate: string;
   date: string;
@@ -245,6 +255,8 @@ export function mapCustomer(customer: ApiCustomer): CustomerRow {
     phone: customer.phone,
     email: note || "—",
     address: customer.address || "—",
+    city: customer.city?.trim() || DEFAULT_LOCATION,
+    township: customer.township?.trim() || DEFAULT_LOCATION,
     totalOrders: null,
     totalSpent: null,
     status: customer.is_active ? "Active" : "Inactive",
@@ -260,6 +272,36 @@ export function mapPaymentStatus(status: ApiPaymentStatus): OrderPayment {
   return titleCase(status) as OrderPayment;
 }
 
+export function formatReceiverLocation(
+  address: string,
+  township: string,
+  city: string,
+): string {
+  const parts: string[] = [];
+  const seen = new Set<string>();
+
+  const add = (value: string) => {
+    const trimmed = value?.trim();
+    if (!trimmed || trimmed === "—") {
+      return;
+    }
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    parts.push(trimmed);
+  };
+
+  for (const segment of (address || "").split(",")) {
+    add(segment);
+  }
+  add(township);
+  add(city);
+
+  return parts.length > 0 ? parts.join(", ") : "—";
+}
+
 export function mapOrder(order: ApiOrder): OrderRow {
   return {
     id: order.order_number,
@@ -270,6 +312,8 @@ export function mapOrder(order: ApiOrder): OrderRow {
     phone: order.customer?.phone ?? "—",
     phone2: order.customer?.phone2?.trim() || "—",
     address: order.customer?.address?.trim() || "—",
+    city: order.customer?.city?.trim() || "—",
+    township: order.customer?.township?.trim() || "—",
     pickupDate: order.pickup_date
       ? formatDisplayDate(`${order.pickup_date}T00:00:00`)
       : "—",

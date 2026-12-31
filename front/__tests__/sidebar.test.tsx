@@ -32,41 +32,41 @@ describe("Sidebar", () => {
   it("renders Myanmar navigation by default", () => {
     renderWithLanguage(<Sidebar />);
 
-    expect(screen.getByRole("link", { name: "ပင်မစာမျက်နှာ" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /ပင်မစာမျက်နှာ/ })).toHaveAttribute(
       "href",
       "/",
     );
-    expect(screen.getByRole("link", { name: "အော်ဒါများ" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /အော်ဒါများ/ })).toHaveAttribute(
       "href",
       "/orders",
     );
-    expect(screen.getByRole("link", { name: "ဖောက်သည်များ" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /ဖောက်သည်များ/ })).toHaveAttribute(
       "href",
       "/customers",
     );
-    expect(screen.getByRole("link", { name: "ဆိုင်များ" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /ဆိုင်များ/ })).toHaveAttribute(
       "href",
       "/shops",
     );
-    expect(screen.getByRole("link", { name: "ကုန်ပစ္စည်းများ" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /ကုန်ပစ္စည်းများ/ })).toHaveAttribute(
       "href",
       "/products",
     );
-    expect(screen.getByRole("link", { name: "အသုံးပြုသူများ" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /အသုံးပြုသူများ/ })).toHaveAttribute(
       "href",
       "/users",
     );
     expect(
-      screen.queryByRole("link", { name: "ပို့ဆောင်မှုများ" }),
+      screen.queryByRole("link", { name: /ပို့ဆောင်မှုများ/ }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "ပစ္စည်းပြန်အပ်မှုများ" }),
+      screen.queryByRole("link", { name: /ပစ္စည်းပြန်အပ်မှုများ/ }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "အစီရင်ခံစာများ" }),
+      screen.queryByRole("link", { name: /အစီရင်ခံစာများ/ }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "အကောင့်ထွက်ရန်" }),
+      screen.getByRole("button", { name: /အကောင့်ထွက်ရန်/ }),
     ).toBeInTheDocument();
   });
 
@@ -108,7 +108,7 @@ describe("Sidebar", () => {
 
     renderWithLanguage(<Sidebar />);
 
-    await user.click(screen.getByRole("button", { name: "အကောင့်ထွက်ရန်" }));
+    await user.click(screen.getByRole("button", { name: /အကောင့်ထွက်ရန်/ }));
 
     expect(logout).toHaveBeenCalledTimes(1);
   });

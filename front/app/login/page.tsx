@@ -14,6 +14,7 @@ import {
   fieldErrorClass,
   parseFieldErrors,
 } from "@/lib/formErrors";
+import { uiCopy } from "@/lib/bilingual";
 
 const loginCopy = {
   en: {
@@ -39,7 +40,7 @@ const loginCopy = {
 export default function LoginPage() {
   const { login } = useAuth();
   const { language } = useLanguage();
-  const t = loginCopy[language];
+  const t = uiCopy(language, loginCopy);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");

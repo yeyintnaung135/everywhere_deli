@@ -53,7 +53,9 @@ describe("AuthGate", () => {
       expect(replace).toHaveBeenCalledWith("/login");
     });
 
-    expect(screen.getByText("Redirecting…")).toBeInTheDocument();
+    expect(
+      screen.getByText(/ပြန်ညွှန်းနေသည်… \(Redirecting…\)/),
+    ).toBeInTheDocument();
     expect(screen.getByText("secret")).not.toBeVisible();
   });
 
@@ -73,9 +75,13 @@ describe("AuthGate", () => {
     expect(
       await screen.findByRole("heading", { name: "Hopohdepoh Delivery" }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Username")).toBeInTheDocument();
-    expect(screen.getByLabelText("Password")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(/အသုံးပြုသူအမည် \(Username\)/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/စကားဝှက် \(Password\)/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /အကောင့်ဝင်ရန် \(Sign in\)/ }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Dashboard")).not.toBeInTheDocument();
   });
 });

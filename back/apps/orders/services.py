@@ -7,7 +7,7 @@ from rest_framework.exceptions import ValidationError
 from apps.common.exceptions import ConflictError
 from apps.common.validators import clean_phone, clean_plain_text
 from apps.customers.models import Customer
-from apps.customers.services import create_customer
+from apps.customers.services import create_customer, default_location
 from apps.orders.models import (
     FulfillmentChannel,
     Order,
@@ -87,6 +87,8 @@ def resolve_order_customer(
     receiver_phone="",
     receiver_phone2="",
     receiver_address="",
+    receiver_city="",
+    receiver_township="",
 ):
     """Accept an existing customer id/instance, or typed receiver fields."""
     if customer is not None:
@@ -98,6 +100,8 @@ def resolve_order_customer(
     address = clean_plain_text(
         receiver_address, max_length=2000, required=False, allow_newlines=True
     )
+    city = clean_plain_text(receiver_city, max_length=100, required=False)
+    township = clean_plain_text(receiver_township, max_length=100, required=False)
 
     existing = Customer.objects.filter(phone=phone).first()
     if existing is not None:
@@ -115,12 +119,25 @@ def resolve_order_customer(
         if address and existing.address != address:
             existing.address = address
             update_fields.append("address")
+        if city and existing.city != city:
+            existing.city = city
+            update_fields.append("city")
+        if township and existing.township != township:
+            existing.township = township
+            update_fields.append("township")
         if update_fields:
             update_fields.append("updated_at")
             existing.save(update_fields=update_fields)
         return existing
 
-    return create_customer(name=name, phone=phone, phone2=phone2, address=address)
+    return create_customer(
+        name=name,
+        phone=phone,
+        phone2=phone2,
+        address=address,
+        city=default_location(city),
+        township=default_location(township),
+    )
 
 
 def _shop_instance(shop):

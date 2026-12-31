@@ -21,6 +21,7 @@ import Image from "next/image";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import InstallAppButton from "@/components/pwa/InstallAppButton";
+import { bilingualText, uiCopy } from "@/lib/bilingual";
 import { navHrefWithStoredDateRange } from "@/lib/dateRange";
 
 const navigation = [
@@ -136,7 +137,7 @@ export default function Sidebar() {
         {/* Navigation */}
         <div className="flex-1 overflow-y-auto px-4 py-6">
           <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-            {language === "en" ? "Menu" : "မီနူး"}
+            {uiCopy(language, { en: "Menu", my: "မီနူး" })}
           </p>
 
           <nav className="space-y-1">
@@ -175,7 +176,7 @@ export default function Sidebar() {
           <div className="rounded-xl border border-neutral-200 p-3">
             <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-neutral-600">
               <Languages size={16} />
-              {language === "en" ? "Language" : "ဘာသာစကား"}
+              {uiCopy(language, { en: "Language", my: "ဘာသာစကား" })}
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -215,7 +216,7 @@ export default function Sidebar() {
             {loggingOut
               ? language === "en"
                 ? "Logging out…"
-                : "ထွက်နေသည်…"
+                : bilingualText("ထွက်နေသည်…", "Logging out…")
               : t.common.logout}
           </button>
         </div>

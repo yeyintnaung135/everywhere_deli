@@ -192,7 +192,7 @@ describe("ProductsPage", () => {
     renderWithLanguage(<ProductsPage />);
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "ကုန်ပစ္စည်းများ" }),
+      screen.getByRole("heading", { level: 1, name: /ကုန်ပစ္စည်းများ/ }),
     ).toBeInTheDocument();
 
     expect(await screen.findByText("Chicken Curry")).toBeInTheDocument();
@@ -218,7 +218,7 @@ describe("ProductsPage", () => {
     await screen.findByText("Chicken Curry");
 
     await user.type(
-      screen.getByPlaceholderText("အမည် သို့ SKU ရှာရန်..."),
+      screen.getByPlaceholderText(/အမည် သို့ SKU ရှာရန်\.\.\./),
       "Fish Paste",
     );
 
@@ -257,7 +257,7 @@ describe("ProductsPage", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "ကုန်ပစ္စည်းအချက်အလက်" }),
+      screen.getByRole("heading", { name: /ကုန်ပစ္စည်းအချက်အလက်/ }),
     ).toBeInTheDocument();
     expect(screen.getAllByText("CHK-001").length).toBeGreaterThan(1);
     expect(
@@ -272,16 +272,16 @@ describe("ProductsPage", () => {
     renderWithLanguage(<ProductsPage />);
     await screen.findByText("Chicken Curry");
 
-    await user.click(screen.getByRole("button", { name: "ကုန်ပစ္စည်းအသစ်" }));
+    await user.click(screen.getByRole("button", { name: /ကုန်ပစ္စည်းအသစ်/ }));
 
-    const dialog = screen.getByRole("heading", { name: "ကုန်ပစ္စည်းအသစ်" })
+    const dialog = screen.getByRole("heading", { name: /ကုန်ပစ္စည်းအသစ်/ })
       .parentElement?.parentElement as HTMLElement;
 
     const inputs = within(dialog).getAllByRole("textbox");
     await user.type(inputs[0], "New Product");
     await user.type(inputs[1], "NEW-100");
     await user.type(inputs[2], "5000");
-    await user.click(within(dialog).getByRole("button", { name: "သိမ်းရန်" }));
+    await user.click(within(dialog).getByRole("button", { name: /သိမ်းရန်/ }));
 
     await waitFor(() => {
       expect(createProduct).toHaveBeenCalledWith({
@@ -303,7 +303,7 @@ describe("ProductsPage", () => {
     await user.click(
       screen.getByRole("button", { name: "View Chicken Curry" }),
     );
-    await user.click(screen.getByRole("button", { name: "အသုံးမပြုရန်" }));
+    await user.click(screen.getByRole("button", { name: /အသုံးမပြုရန်/ }));
 
     await waitFor(() => {
       expect(updateProduct).toHaveBeenCalledWith(1, { is_active: false });
@@ -322,11 +322,11 @@ describe("ProductsPage", () => {
     await user.click(
       screen.getByRole("button", { name: "View Chicken Curry" }),
     );
-    await user.click(screen.getByRole("button", { name: "ဖျက်ရန်" }));
+    await user.click(screen.getByRole("button", { name: /ဖျက်ရန်/ }));
 
     expect(
       await screen.findByText(
-        "ဤကုန်ပစ္စည်းကို အော်ဒါများတွင် အသုံးပြုထားသည်။ ဖျက်မည့်အစား ပိတ်ပါ။",
+        /ဤကုန်ပစ္စည်းကို အော်ဒါများတွင် အသုံးပြုထားသည်။ ဖျက်မည့်အစား ပိတ်ပါ။/,
       ),
     ).toBeInTheDocument();
   });

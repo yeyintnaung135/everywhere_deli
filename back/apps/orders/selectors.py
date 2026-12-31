@@ -12,7 +12,7 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce
 
-from apps.orders.models import Order, OrderItem, OrderStatus
+from apps.orders.models import FulfillmentChannel, Order, OrderItem, OrderStatus
 from apps.payments.models import Payment, PaymentMethod, PaymentStatus
 
 ZERO = Decimal("0.00")
@@ -150,5 +150,21 @@ def total_collect_amount(*, created_from=None, created_to=None):
             created_from=created_from,
             created_to=created_to,
         ).aggregate(total=Sum("total_amount"))["total"]
+    )
+    return total or ZERO
+
+
+def total_royal_charges(*, created_from=None, created_to=None):
+    """
+    Royal Chgs Total: sum of royal_amount for non-cancelled royal-channel orders.
+    """
+    total = (
+        _filter_created_range(
+            Order.objects.filter(
+                fulfillment_channel=FulfillmentChannel.ROYAL,
+            ).exclude(status=OrderStatus.CANCELLED),
+            created_from=created_from,
+            created_to=created_to,
+        ).aggregate(total=Sum("royal_amount"))["total"]
     )
     return total or ZERO

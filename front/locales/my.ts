@@ -39,6 +39,7 @@ const my = {
     pendingOrders: "စောင့်ဆိုင်းနေသောအော်ဒါ",
     totalRevenue: "စုစုပေါင်းဝင်ငွေ",
     outstandingDebt: "ကျန်ရှိသောအကြွေး",
+    royalChgsTotal: "Royal Chgs စုစုပေါင်း",
     newOrders: "အော်ဒါအသစ်များ",
     outForDelivery: "ပို့ဆောင်နေဆဲ",
     completedToday: "ယနေ့ပြီးဆုံး",

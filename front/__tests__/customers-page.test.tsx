@@ -177,7 +177,7 @@ describe("CustomersPage", () => {
     renderWithLanguage(<CustomersPage />);
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "ဖောက်သည်များ" }),
+      screen.getByRole("heading", { level: 1, name: /ဖောက်သည်များ/ }),
     ).toBeInTheDocument();
 
     expect(await screen.findByText("1001")).toBeInTheDocument();
@@ -203,7 +203,7 @@ describe("CustomersPage", () => {
     await screen.findByText("1001");
 
     await user.type(
-      screen.getByPlaceholderText("အမည် သို့ ဖုန်းနံပါတ်ရှာရန်..."),
+      screen.getByPlaceholderText(/အမည် သို့ ဖုန်းနံပါတ်ရှာရန်\.\.\./),
       "Su Su",
     );
 
@@ -241,10 +241,13 @@ describe("CustomersPage", () => {
     await user.click(screen.getByRole("button", { name: "View Aung Aung" }));
 
     expect(
-      screen.getByRole("heading", { name: "ဖောက်သည်အချက်အလက်" }),
+      screen.getByRole("heading", { name: /ဖောက်သည်အချက်အလက်/ }),
     ).toBeInTheDocument();
     expect(screen.getAllByText("aung@example.com").length).toBeGreaterThan(1);
     expect(screen.getByText("Yangon, Myanmar")).toBeInTheDocument();
+    expect(screen.getByText("မြို့ (City)")).toBeInTheDocument();
+    expect(screen.getByText("မြို့နယ် (Township)")).toBeInTheDocument();
+    expect(screen.getAllByText(/Yangon/).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
   });
 
@@ -254,20 +257,31 @@ describe("CustomersPage", () => {
     renderWithLanguage(<CustomersPage />);
     await screen.findByText("1001");
 
-    await user.click(screen.getByRole("button", { name: "ဖောက်သည်အသစ်" }));
+    await user.click(screen.getByRole("button", { name: /ဖောက်သည်အသစ်/ }));
 
-    const dialog = screen.getByRole("heading", { name: "ဖောက်သည်အသစ်" })
+    const dialog = screen.getByRole("heading", { name: /ဖောက်သည်အသစ်/ })
       .parentElement?.parentElement as HTMLElement;
+
+    expect(within(dialog).getAllByDisplayValue(/Yangon/)).toHaveLength(2);
 
     await user.type(within(dialog).getAllByRole("textbox")[0], "New Customer");
     await user.type(within(dialog).getAllByRole("textbox")[1], "09 111111111");
-    await user.click(within(dialog).getByRole("button", { name: "သိမ်းရန်" }));
+
+    const townshipSelect = within(dialog).getAllByRole("combobox")[1];
+    await user.click(townshipSelect);
+    await user.clear(townshipSelect);
+    await user.type(townshipSelect, "San");
+    await user.click(within(dialog).getByRole("option", { name: /Sanchaung/ }));
+
+    await user.click(within(dialog).getByRole("button", { name: /သိမ်းရန်/ }));
 
     await waitFor(() => {
       expect(createCustomer).toHaveBeenCalledWith({
         name: "New Customer",
         phone: "09 111111111",
         address: "",
+        city: "Yangon",
+        township: "Sanchaung",
         note: "",
       });
     });

@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { bilingualCopy } from "@/lib/bilingual";
 import { translations, type Language } from "@/locales";
 
 type LanguageContextType = {
@@ -36,7 +37,10 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, value);
   };
 
-  const t = translations[language];
+  const t =
+    language === "my"
+      ? bilingualCopy(translations.my, translations.en)
+      : translations.en;
 
   return (
     <LanguageContext.Provider

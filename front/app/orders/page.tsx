@@ -11,6 +11,7 @@ import {
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import DateRangeFilter from "@/components/DateRangeFilter";
+import SearchableSelect from "@/components/SearchableSelect";
 import Sidebar from "@/components/Sidebar";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
@@ -54,7 +55,14 @@ import type {
   ApiShop,
   OrderRow,
 } from "@/lib/types";
-import { mapOrder } from "@/lib/types";
+import { uiCopy } from "@/lib/bilingual";
+import {
+  cityOptions,
+  defaultTownshipForCity,
+  displayLocationName,
+  townshipsForCity,
+} from "@/lib/myanmarLocations";
+import { DEFAULT_LOCATION, formatReceiverLocation, mapOrder } from "@/lib/types";
 import {
   Search,
   Plus,
@@ -120,6 +128,8 @@ const translations = {
     phone: "Phone",
     phone2: "Phone 2",
     address: "Address",
+    city: "City",
+    township: "Township",
     note: "Note",
     close: "Close",
     delete: "Delete",
@@ -139,6 +149,10 @@ const translations = {
     receiverPhone: "Receiver phone 1",
     receiverPhone2: "Receiver phone 2",
     receiverAddress: "Address",
+    receiverCity: "City",
+    receiverTownship: "Township",
+    searchLocation: "Type to search",
+    noLocationMatches: "No matches",
     receiverNamePlaceholder: "Type receiver name",
     receiverPhonePlaceholder: "09xxxxxxxxx",
     receiverPhone2Placeholder: "Optional",
@@ -257,6 +271,8 @@ const translations = {
     phone: "ဖုန်း",
     phone2: "ဖုန်း ၂",
     address: "လိပ်စာ",
+    city: "မြို့",
+    township: "မြို့နယ်",
     note: "မှတ်ချက်",
     close: "ပိတ်ရန်",
     delete: "ဖျက်ရန်",
@@ -276,6 +292,10 @@ const translations = {
     receiverPhone: "လက်ခံသူဖုန်း ၁",
     receiverPhone2: "လက်ခံသူဖုန်း ၂",
     receiverAddress: "လိပ်စာ",
+    receiverCity: "မြို့",
+    receiverTownship: "မြို့နယ်",
+    searchLocation: "ရိုက်ရှာရန်",
+    noLocationMatches: "မတွေ့ပါ",
     receiverNamePlaceholder: "လက်ခံသူအမည် ရိုက်ထည့်ရန်",
     receiverPhonePlaceholder: "09xxxxxxxxx",
     receiverPhone2Placeholder: "မဖြစ်မနေမဟုတ်",
@@ -411,11 +431,13 @@ function todayInputValue() {
 }
 
 export default function OrdersPage() {
+  const { language } = useLanguage();
+
   return (
     <Suspense
       fallback={
         <div className="flex min-h-screen w-full items-center justify-center bg-[#f8f9fb] text-sm text-neutral-500">
-          Loading…
+          {uiCopy(language, { en: "Loading…", my: "ဖွင့်နေသည်…" })}
         </div>
       }
     >
@@ -429,7 +451,7 @@ function OrdersPageContent() {
   const { canWrite, user } = useAuth();
   const searchParams = useSearchParams();
   const canEditOrder = user?.role === "admin";
-  const t = translations[language];
+  const t = uiCopy(language, translations);
   const {
     createdFrom,
     createdTo,
@@ -488,6 +510,9 @@ function OrdersPageContent() {
   const [createReceiverPhone, setCreateReceiverPhone] = useState("");
   const [createReceiverPhone2, setCreateReceiverPhone2] = useState("");
   const [createReceiverAddress, setCreateReceiverAddress] = useState("");
+  const [createReceiverCity, setCreateReceiverCity] = useState(DEFAULT_LOCATION);
+  const [createReceiverTownship, setCreateReceiverTownship] =
+    useState(DEFAULT_LOCATION);
   const [createPickupDate, setCreatePickupDate] = useState("");
   const [createDeliveryDate, setCreateDeliveryDate] = useState("");
   const [createOriginalAmount, setCreateOriginalAmount] = useState("");
@@ -513,6 +538,9 @@ function OrdersPageContent() {
   const [editReceiverPhone, setEditReceiverPhone] = useState("");
   const [editReceiverPhone2, setEditReceiverPhone2] = useState("");
   const [editReceiverAddress, setEditReceiverAddress] = useState("");
+  const [editReceiverCity, setEditReceiverCity] = useState(DEFAULT_LOCATION);
+  const [editReceiverTownship, setEditReceiverTownship] =
+    useState(DEFAULT_LOCATION);
   const [editPickupDate, setEditPickupDate] = useState("");
   const [editDeliveryDate, setEditDeliveryDate] = useState("");
   const [editOriginalAmount, setEditOriginalAmount] = useState("");
@@ -827,6 +855,8 @@ function OrdersPageContent() {
       phone: string;
       phone2?: string;
       address?: string;
+      city?: string;
+      township?: string;
     };
     pickup_date: string | null;
     delivery_date: string | null;
@@ -843,6 +873,10 @@ function OrdersPageContent() {
     setEditReceiverPhone(detail.customer.phone ?? "");
     setEditReceiverPhone2(detail.customer.phone2?.trim() || "");
     setEditReceiverAddress(detail.customer.address?.trim() || "");
+    setEditReceiverCity(detail.customer.city?.trim() || DEFAULT_LOCATION);
+    setEditReceiverTownship(
+      detail.customer.township?.trim() || DEFAULT_LOCATION,
+    );
     setEditPickupDate(detail.pickup_date ?? "");
     setEditDeliveryDate(detail.delivery_date ?? "");
     setEditOriginalAmount(
@@ -974,6 +1008,8 @@ function OrdersPageContent() {
         receiver_phone: editReceiverPhone,
         receiver_phone2: editReceiverPhone2,
         receiver_address: editReceiverAddress,
+        receiver_city: editReceiverCity,
+        receiver_township: editReceiverTownship,
         pickup_date: editPickupDate || null,
         delivery_date:
           editChannel === "delivery" ? editDeliveryDate || null : null,
@@ -1262,6 +1298,8 @@ function OrdersPageContent() {
     setCreateReceiverPhone("");
     setCreateReceiverPhone2("");
     setCreateReceiverAddress("");
+    setCreateReceiverCity(DEFAULT_LOCATION);
+    setCreateReceiverTownship(DEFAULT_LOCATION);
     setCreatePickupDate(todayInputValue());
     setCreateDeliveryDate(todayInputValue());
     setCreateOriginalAmount("");
@@ -1431,6 +1469,8 @@ function OrdersPageContent() {
         receiver_phone: createReceiverPhone,
         receiver_phone2: createReceiverPhone2 || undefined,
         receiver_address: createReceiverAddress || undefined,
+        receiver_city: createReceiverCity || DEFAULT_LOCATION,
+        receiver_township: createReceiverTownship || DEFAULT_LOCATION,
         pickup_date: createPickupDate || undefined,
         delivery_date:
           createChannel === "delivery" ? createDeliveryDate || null : null,
@@ -1716,14 +1756,26 @@ function OrdersPageContent() {
                       <td className="max-w-[220px] px-5 py-5 font-medium text-neutral-700">
                         <span className="group relative block max-w-full">
                           <span className="line-clamp-2 cursor-default">
-                            {order.address}
+                            {formatReceiverLocation(
+                              order.address,
+                              displayLocationName(order.township, language),
+                              displayLocationName(order.city, language),
+                            )}
                           </span>
-                          {order.address !== "—" ? (
+                          {formatReceiverLocation(
+                            order.address,
+                            displayLocationName(order.township, language),
+                            displayLocationName(order.city, language),
+                          ) !== "—" ? (
                             <span
                               role="tooltip"
                               className="pointer-events-none absolute bottom-full left-0 z-20 mb-2 hidden w-max max-w-[280px] rounded-lg border border-orange-400 bg-white px-3 py-2 text-xs font-medium leading-relaxed text-neutral-800 shadow-[0_8px_24px_rgba(249,115,22,0.18)] group-hover:block"
                             >
-                              {order.address}
+                              {formatReceiverLocation(
+                                order.address,
+                                displayLocationName(order.township, language),
+                                displayLocationName(order.city, language),
+                              )}
                             </span>
                           ) : null}
                         </span>
@@ -2051,6 +2103,54 @@ function OrdersPageContent() {
                     />
                   </div>
 
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block text-neutral-500">
+                        {t.receiverCity}
+                      </label>
+                      <SearchableSelect
+                        value={editReceiverCity}
+                        options={cityOptions(editReceiverCity)}
+                        placeholder={t.searchLocation}
+                        emptyMessage={t.noLocationMatches}
+                        getOptionLabel={(option) =>
+                          displayLocationName(option, language)
+                        }
+                        aria-label={t.receiverCity}
+                        disabled={savingJob || detailLoading}
+                        onChange={(nextCity) => {
+                          setEditReceiverCity(nextCity);
+                          const nextTownships = townshipsForCity(nextCity);
+                          if (!nextTownships.includes(editReceiverTownship)) {
+                            setEditReceiverTownship(defaultTownshipForCity(nextCity));
+                          }
+                        }}
+                        className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-neutral-500">
+                        {t.receiverTownship}
+                      </label>
+                      <SearchableSelect
+                        value={editReceiverTownship}
+                        options={townshipsForCity(
+                          editReceiverCity,
+                          editReceiverTownship,
+                        )}
+                        placeholder={t.searchLocation}
+                        emptyMessage={t.noLocationMatches}
+                        getOptionLabel={(option) =>
+                          displayLocationName(option, language)
+                        }
+                        aria-label={t.receiverTownship}
+                        disabled={savingJob || detailLoading}
+                        onChange={setEditReceiverTownship}
+                        className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400"
+                      />
+                    </div>
+                  </div>
+
                   <div>
                     <label className="mb-1 block text-neutral-500">
                       {t.pickupDate}
@@ -2267,6 +2367,20 @@ function OrdersPageContent() {
                     <p className="flex items-center gap-2 font-semibold text-neutral-900">
                       <MapPin size={15} />
                       {selectedOrder.address}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="mb-1 text-neutral-500">{t.city}</p>
+                    <p className="font-semibold text-neutral-900">
+                      {displayLocationName(selectedOrder.city, language)}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="mb-1 text-neutral-500">{t.township}</p>
+                    <p className="font-semibold text-neutral-900">
+                      {displayLocationName(selectedOrder.township, language)}
                     </p>
                   </div>
 
@@ -2883,6 +2997,78 @@ function OrdersPageContent() {
                     {createFieldErrors.receiver_address}
                   </p>
                 ) : null}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-sm text-neutral-500">
+                    {t.receiverCity}
+                  </label>
+                  <SearchableSelect
+                    value={createReceiverCity}
+                    options={cityOptions(createReceiverCity)}
+                    placeholder={t.searchLocation}
+                    emptyMessage={t.noLocationMatches}
+                    getOptionLabel={(option) =>
+                      displayLocationName(option, language)
+                    }
+                    aria-label={t.receiverCity}
+                    disabled={creating}
+                    onChange={(nextCity) => {
+                      setCreateReceiverCity(nextCity);
+                      const nextTownships = townshipsForCity(nextCity);
+                      if (!nextTownships.includes(createReceiverTownship)) {
+                        setCreateReceiverTownship(defaultTownshipForCity(nextCity));
+                      }
+                      setCreateFieldErrors((prev) =>
+                        clearFieldError(prev, "receiver_city"),
+                      );
+                    }}
+                    className={fieldErrorClass(
+                      "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                      Boolean(createFieldErrors.receiver_city),
+                    )}
+                  />
+                  {createFieldErrors.receiver_city ? (
+                    <p className="mt-1 text-sm text-red-600">
+                      {createFieldErrors.receiver_city}
+                    </p>
+                  ) : null}
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm text-neutral-500">
+                    {t.receiverTownship}
+                  </label>
+                  <SearchableSelect
+                    value={createReceiverTownship}
+                    options={townshipsForCity(
+                      createReceiverCity,
+                      createReceiverTownship,
+                    )}
+                    placeholder={t.searchLocation}
+                    emptyMessage={t.noLocationMatches}
+                    getOptionLabel={(option) =>
+                      displayLocationName(option, language)
+                    }
+                    aria-label={t.receiverTownship}
+                    disabled={creating}
+                    onChange={(nextTownship) => {
+                      setCreateReceiverTownship(nextTownship);
+                      setCreateFieldErrors((prev) =>
+                        clearFieldError(prev, "receiver_township"),
+                      );
+                    }}
+                    className={fieldErrorClass(
+                      "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                      Boolean(createFieldErrors.receiver_township),
+                    )}
+                  />
+                  {createFieldErrors.receiver_township ? (
+                    <p className="mt-1 text-sm text-red-600">
+                      {createFieldErrors.receiver_township}
+                    </p>
+                  ) : null}
+                </div>
               </div>
 
               {/* Parcel photo UI temporarily hidden

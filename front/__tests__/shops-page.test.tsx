@@ -189,7 +189,7 @@ describe("ShopsPage", () => {
     renderWithLanguage(<ShopsPage />);
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "ဆိုင်များ" }),
+      screen.getByRole("heading", { level: 1, name: /ဆိုင်များ/ }),
     ).toBeInTheDocument();
 
     expect(await screen.findByText("Ezee Hub")).toBeInTheDocument();
@@ -216,7 +216,7 @@ describe("ShopsPage", () => {
     await screen.findByText("Ezee Hub");
 
     await user.type(
-      screen.getByPlaceholderText("အမည် သို့ ဖုန်းနံပါတ်ရှာရန်..."),
+      screen.getByPlaceholderText(/အမည် သို့ ဖုန်းနံပါတ်ရှာရန်\.\.\./),
       "Junior",
     );
 
@@ -241,7 +241,7 @@ describe("ShopsPage", () => {
     await user.click(screen.getByRole("button", { name: "View Ezee Hub" }));
 
     expect(
-      screen.getByRole("heading", { name: "ဆိုင်အချက်အလက်" }),
+      screen.getByRole("heading", { name: /ဆိုင်အချက်အလက်/ }),
     ).toBeInTheDocument();
     expect(screen.getAllByText("Sanchaung").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
@@ -253,14 +253,14 @@ describe("ShopsPage", () => {
     renderWithLanguage(<ShopsPage />);
     await screen.findByText("Ezee Hub");
 
-    await user.click(screen.getByRole("button", { name: "ဆိုင်အသစ်" }));
+    await user.click(screen.getByRole("button", { name: /ဆိုင်အသစ်/ }));
 
-    const dialog = screen.getByRole("heading", { name: "ဆိုင်အသစ်" })
+    const dialog = screen.getByRole("heading", { name: /ဆိုင်အသစ်/ })
       .parentElement?.parentElement as HTMLElement;
 
     await user.type(within(dialog).getAllByRole("textbox")[0], "New Shop");
     await user.type(within(dialog).getAllByRole("textbox")[1], "09666666666");
-    await user.click(within(dialog).getByRole("button", { name: "သိမ်းရန်" }));
+    await user.click(within(dialog).getByRole("button", { name: /သိမ်းရန်/ }));
 
     await waitFor(() => {
       expect(createShop).toHaveBeenCalledWith({
@@ -279,14 +279,14 @@ describe("ShopsPage", () => {
     await screen.findByText("Ezee Hub");
 
     await user.click(screen.getByRole("button", { name: "View Ezee Hub" }));
-    await user.click(screen.getByRole("button", { name: "ဖျက်ရန်" }));
+    await user.click(screen.getByRole("button", { name: /ဖျက်ရန်/ }));
 
     await waitFor(() => {
       expect(deleteShop).toHaveBeenCalledWith(1);
     });
     await waitFor(() => {
       expect(
-        screen.queryByRole("heading", { name: "ဆိုင်အချက်အလက်" }),
+        screen.queryByRole("heading", { name: /ဆိုင်အချက်အလက်/ }),
       ).not.toBeInTheDocument();
     });
   });
@@ -310,7 +310,7 @@ describe("ShopsPage", () => {
     expect(await screen.findByText("NuAura")).toBeInTheDocument();
     expect(screen.queryByText("Ezee Hub")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 2, name: "အသုံးမပြုသောဆိုင်" }),
+      screen.getByRole("heading", { level: 2, name: /အသုံးမပြုသောဆိုင်/ }),
     ).toBeInTheDocument();
   });
 
@@ -326,14 +326,14 @@ describe("ShopsPage", () => {
     await screen.findByText("NuAura");
 
     await user.click(screen.getByRole("button", { name: "View NuAura" }));
-    await user.click(screen.getByRole("button", { name: "ပြန်ဖွင့်ရန်" }));
+    await user.click(screen.getByRole("button", { name: /ပြန်ဖွင့်ရန်/ }));
 
     await waitFor(() => {
       expect(restoreShop).toHaveBeenCalledWith(3);
     });
     await waitFor(() => {
       expect(
-        screen.queryByRole("heading", { name: "ဆိုင်အချက်အလက်" }),
+        screen.queryByRole("heading", { name: /ဆိုင်အချက်အလက်/ }),
       ).not.toBeInTheDocument();
     });
   });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parseUiStatusFromQuery } from "@/lib/orders";
-import { mapOrder, type ApiOrder } from "@/lib/types";
+import { formatReceiverLocation, mapOrder, type ApiOrder } from "@/lib/types";
 
 const sampleOrder: ApiOrder = {
   id: 10,
@@ -18,6 +18,8 @@ const sampleOrder: ApiOrder = {
     phone: "09111111111",
     phone2: "09222222222",
     address: "Sanchaung",
+    city: "Yangon",
+    township: "Sanchaung",
     is_active: true,
   },
   pickup_date: "2026-11-02",
@@ -39,6 +41,18 @@ const sampleOrder: ApiOrder = {
   updated_at: "2026-12-07T00:00:00Z",
 };
 
+describe("formatReceiverLocation", () => {
+  it("joins address, township, and city without repeating values", () => {
+    expect(formatReceiverLocation("Sanchaung", "Sanchaung", "Yangon")).toBe(
+      "Sanchaung, Yangon",
+    );
+    expect(
+      formatReceiverLocation("Mayangone, Yangon", "Yangon", "Yangon"),
+    ).toBe("Mayangone, Yangon");
+    expect(formatReceiverLocation("—", "—", "—")).toBe("—");
+  });
+});
+
 describe("mapOrder courier fields", () => {
   it("maps shop, receiver phones, amounts, channel, and pay type", () => {
     const row = mapOrder(sampleOrder);
@@ -51,6 +65,8 @@ describe("mapOrder courier fields", () => {
     expect(row.phone).toBe("09111111111");
     expect(row.phone2).toBe("09222222222");
     expect(row.address).toBe("Sanchaung");
+    expect(row.city).toBe("Yangon");
+    expect(row.township).toBe("Sanchaung");
     expect(row.pickupDate).toContain("2026");
     expect(row.deliveryDate).toBe("—");
     expect(row.originalAmount).toBe(40800);
@@ -87,6 +103,8 @@ describe("mapOrder courier fields", () => {
         ...sampleOrder.customer,
         phone2: "",
         address: "  ",
+        city: "  ",
+        township: "",
       },
       pickup_date: null,
       delivery_date: "2026-11-05",
@@ -97,6 +115,8 @@ describe("mapOrder courier fields", () => {
     expect(row.shopIsActive).toBe(true);
     expect(row.phone2).toBe("—");
     expect(row.address).toBe("—");
+    expect(row.city).toBe("—");
+    expect(row.township).toBe("—");
     expect(row.pickupDate).toBe("—");
     expect(row.deliveryDate).toContain("2026");
     expect(row.note).toBe("");

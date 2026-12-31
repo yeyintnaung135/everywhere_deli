@@ -33,7 +33,7 @@ describe("LanguageProvider", () => {
     );
 
     expect(screen.getByText("my")).toBeInTheDocument();
-    expect(screen.getByText("အော်ဒါများ")).toBeInTheDocument();
+    expect(screen.getByText(/အော်ဒါများ \(Orders\)/)).toBeInTheDocument();
   });
 
   it("switches language and persists the choice", async () => {

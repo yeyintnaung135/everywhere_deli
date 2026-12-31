@@ -25,6 +25,7 @@ from apps.orders.selectors import (
     list_orders,
     outstanding_debt,
     total_collect_amount,
+    total_royal_charges,
 )
 from apps.orders.serializers import (
     OrderCreateSerializer,
@@ -163,7 +164,9 @@ def _order_payload(order, request, *, detail=True):
             "outstanding_debt is the sum of original amounts for non-cancelled "
             "orders with no shop settlement date (cash_paid_at). "
             "total_collect_amount is the sum of collect amounts for all "
-            "non-cancelled orders. Optional created_from / created_to "
+            "non-cancelled orders. total_royal_charges is the sum of "
+            "royal_amount for non-cancelled royal-channel orders. "
+            "Optional created_from / created_to "
             "(YYYY-MM-DD) limit stats to orders created in that range."
         ),
         parameters=[
@@ -198,6 +201,10 @@ class OrderStatsView(APIView):
                     created_to=created_to,
                 ),
                 "total_collect_amount": total_collect_amount(
+                    created_from=created_from,
+                    created_to=created_to,
+                ),
+                "total_royal_charges": total_royal_charges(
                     created_from=created_from,
                     created_to=created_to,
                 ),

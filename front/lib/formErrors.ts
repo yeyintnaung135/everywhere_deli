@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/api";
+import { bilingualText } from "@/lib/bilingual";
 
 export type UiLanguage = "en" | "my";
 
@@ -18,6 +19,9 @@ const EXACT_MY: Record<string, string> = {
     "စာလုံး၊ ကိန်းဂဏန်းနှင့် - _ . / သာ သုံးပါ။",
   "Delivery date is required when channel is Delivery.":
     "Channel က Delivery ဖြစ်ရင် ပို့ဆောင်ရက် လိုအပ်သည်။",
+  "Select a valid city.": "မှန်ကန်သော မြို့ကို ရွေးပါ။",
+  "Select a valid township for the selected city.":
+    "ရွေးထားသော မြို့အတွက် မှန်ကန်သော မြို့နယ်ကို ရွေးပါ။",
   "Shop not found.": "ဆိုင် မတွေ့ပါ။",
   "Inactive shops cannot be used for orders.":
     "ပိတ်ထားသောဆိုင်ကို အော်ဒါအတွက် မသုံးနိုင်ပါ။",
@@ -92,7 +96,9 @@ export function translateValidationMessage(
 ): string {
   const trimmed = message.trim();
   if (!trimmed) {
-    return language === "my" ? FALLBACK_MY : "Request failed.";
+    return language === "my"
+      ? bilingualText(FALLBACK_MY, "Request failed.")
+      : "Request failed.";
   }
 
   if (language === "en") {
@@ -101,45 +107,54 @@ export function translateValidationMessage(
 
   const exact = EXACT_MY[trimmed];
   if (exact) {
-    return exact;
+    return bilingualText(exact, trimmed);
   }
 
   let match = trimmed.match(MAX_LENGTH_RE);
   if (match) {
-    return `ဤအကွက်သည် စာလုံး ${match[1]} လုံးထက် မကျော်ရပါ။`;
+    return bilingualText(
+      `ဤအကွက်သည် စာလုံး ${match[1]} လုံးထက် မကျော်ရပါ။`,
+      trimmed,
+    );
   }
 
   match = trimmed.match(ITEM_QTY_RE);
   if (match) {
-    return `ပစ္စည်း ${match[1]} ၏ အရေအတွက်သည် သုညထက် ကြီးရမည်။`;
+    return bilingualText(
+      `ပစ္စည်း ${match[1]} ၏ အရေအတွက်သည် သုညထက် ကြီးရမည်။`,
+      trimmed,
+    );
   }
 
   match = trimmed.match(PRODUCT_INACTIVE_RE);
   if (match) {
-    return `ကုန်ပစ္စည်း ${match[1]} ကို ပိတ်ထားသည်။`;
+    return bilingualText(`ကုန်ပစ္စည်း ${match[1]} ကို ပိတ်ထားသည်။`, trimmed);
   }
 
   match = trimmed.match(PRODUCT_DUP_RE);
   if (match) {
-    return `ကုန်ပစ္စည်း ${match[1]} ကို ထပ်မံ ထည့်ထားသည်။`;
+    return bilingualText(`ကုန်ပစ္စည်း ${match[1]} ကို ထပ်မံ ထည့်ထားသည်။`, trimmed);
   }
 
   match = trimmed.match(INVALID_STATUS_RE);
   if (match) {
-    return `အခြေအနေ မမှန်ကန်ပါ: ${match[1]}`;
+    return bilingualText(`အခြေအနေ မမှန်ကန်ပါ: ${match[1]}`, trimmed);
   }
 
   match = trimmed.match(ROLE_NOT_CONFIGURED_RE);
   if (match) {
-    return `အခန်းကဏ္ဍ '${match[1]}' ကို စနစ်တွင် မသတ်မှတ်ရသေးပါ။`;
+    return bilingualText(
+      `အခန်းကဏ္ဍ '${match[1]}' ကို စနစ်တွင် မသတ်မှတ်ရသေးပါ။`,
+      trimmed,
+    );
   }
 
   match = trimmed.match(NOT_VALID_CHOICE_RE);
   if (match) {
-    return `"${match[1]}" သည် ရွေးချယ်စရာ မဟုတ်ပါ။`;
+    return bilingualText(`"${match[1]}" သည် ရွေးချယ်စရာ မဟုတ်ပါ။`, trimmed);
   }
 
-  return FALLBACK_MY;
+  return bilingualText(FALLBACK_MY, trimmed);
 }
 
 function firstMessage(value: unknown): string | null {

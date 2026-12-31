@@ -181,6 +181,8 @@ class OrderAPITests(TestCase):
                 "receiver_phone": "09998887766",
                 "receiver_phone2": "09991112233",
                 "receiver_address": "စမ်းချောင်း၊ ရန်ကုန်",
+                "receiver_city": "Yangon",
+                "receiver_township": "Sanchaung",
                 "delivery_date": "2026-11-03",
                 "original_amount": "10000.00",
                 "delivery_fee": "2000.00",
@@ -195,10 +197,69 @@ class OrderAPITests(TestCase):
         self.assertEqual(data["customer"]["phone"], "09998887766")
         self.assertEqual(data["customer"]["phone2"], "09991112233")
         self.assertEqual(data["customer"]["address"], "စမ်းချောင်း၊ ရန်ကုန်")
+        self.assertEqual(data["customer"]["city"], "Yangon")
+        self.assertEqual(data["customer"]["township"], "Sanchaung")
         created = Customer.objects.get(phone="09998887766")
         self.assertEqual(created.name, "မောင်မောင်")
         self.assertEqual(created.phone2, "09991112233")
         self.assertEqual(created.address, "စမ်းချောင်း၊ ရန်ကုန်")
+        self.assertEqual(created.city, "Yangon")
+        self.assertEqual(created.township, "Sanchaung")
+
+    def test_create_typed_receiver_defaults_city_and_township(self):
+        self._auth("staff_user")
+        response = self.client.post(
+            "/api/v1/orders/",
+            {
+                "shop": self.shop.id,
+                "receiver_name": "Default Place",
+                "receiver_phone": "09990000001",
+                "delivery_date": "2026-11-03",
+                "original_amount": "1000.00",
+                "delivery_fee": "500.00",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        data = response.data["data"]
+        self.assertEqual(data["customer"]["city"], "Yangon")
+        self.assertEqual(data["customer"]["township"], "Yangon")
+
+    def test_create_typed_receiver_rejects_unknown_city_or_township(self):
+        self._auth("staff_user")
+        unknown_city = self.client.post(
+            "/api/v1/orders/",
+            {
+                "shop": self.shop.id,
+                "receiver_name": "Bad City",
+                "receiver_phone": "09990000002",
+                "receiver_city": "NotACity",
+                "receiver_township": "Yangon",
+                "delivery_date": "2026-11-03",
+                "original_amount": "1000.00",
+                "delivery_fee": "500.00",
+            },
+            format="json",
+        )
+        self.assertEqual(unknown_city.status_code, 400)
+        self.assertIn("receiver_city", unknown_city.data["errors"])
+
+        mismatched = self.client.post(
+            "/api/v1/orders/",
+            {
+                "shop": self.shop.id,
+                "receiver_name": "Bad Township",
+                "receiver_phone": "09990000003",
+                "receiver_city": "Yangon",
+                "receiver_township": "Chanayethazan",
+                "delivery_date": "2026-11-03",
+                "original_amount": "1000.00",
+                "delivery_fee": "500.00",
+            },
+            format="json",
+        )
+        self.assertEqual(mismatched.status_code, 400)
+        self.assertIn("receiver_township", mismatched.data["errors"])
 
     def test_create_typed_receiver_reuses_existing_phone(self):
         self._auth("staff_user")
@@ -210,6 +271,8 @@ class OrderAPITests(TestCase):
                 "receiver_phone": self.customer.phone,
                 "receiver_phone2": "09777777777",
                 "receiver_address": "တမွေ၊ ရန်ကုန်",
+                "receiver_city": "Yangon",
+                "receiver_township": "Tamwe",
                 "delivery_date": "2026-11-03",
                 "original_amount": "1000.00",
                 "delivery_fee": "500.00",
@@ -222,10 +285,14 @@ class OrderAPITests(TestCase):
         self.assertEqual(data["customer"]["name"], "Updated Name")
         self.assertEqual(data["customer"]["phone2"], "09777777777")
         self.assertEqual(data["customer"]["address"], "တမွေ၊ ရန်ကုန်")
+        self.assertEqual(data["customer"]["city"], "Yangon")
+        self.assertEqual(data["customer"]["township"], "Tamwe")
         self.customer.refresh_from_db()
         self.assertEqual(self.customer.name, "Updated Name")
         self.assertEqual(self.customer.phone2, "09777777777")
         self.assertEqual(self.customer.address, "တမွေ၊ ရန်ကုန်")
+        self.assertEqual(self.customer.city, "Yangon")
+        self.assertEqual(self.customer.township, "Tamwe")
         self.assertEqual(Customer.objects.filter(phone=self.customer.phone).count(), 1)
 
     def test_create_uses_explicit_total_amount(self):
@@ -530,20 +597,82 @@ class OrderAPITests(TestCase):
             + Decimal(completed.data["data"]["total_amount"]),
         )
 
+    def test_order_stats_total_royal_charges_sums_active_royal_amounts(self):
+        self._auth("admin_user")
+        delivery = self._create_courier_job(royal_amount="999.00")
+        royal = self._create_courier_job(
+            fulfillment_channel="royal",
+            royal_amount="3500.00",
+        )
+        royal_done = self._create_courier_job(
+            fulfillment_channel="royal",
+            royal_amount="2800.00",
+        )
+        royal_cancelled = self._create_courier_job(
+            fulfillment_channel="royal",
+            royal_amount="4100.00",
+        )
+        self.assertEqual(delivery.status_code, 201)
+        self.assertEqual(royal.status_code, 201)
+        self.assertEqual(royal_done.status_code, 201)
+        self.assertEqual(royal_cancelled.status_code, 201)
+
+        done_id = royal_done.data["data"]["id"]
+        cancel_id = royal_cancelled.data["data"]["id"]
+        self.assertEqual(
+            self.client.post(
+                f"/api/v1/orders/{done_id}/status/",
+                {"status": "completed"},
+                format="json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/api/v1/orders/{cancel_id}/status/",
+                {"status": "cancelled"},
+                format="json",
+            ).status_code,
+            200,
+        )
+
+        stats = self.client.get("/api/v1/orders/stats/")
+        self.assertEqual(stats.status_code, 200)
+        self.assertEqual(
+            Decimal(stats.data["data"]["total_royal_charges"]),
+            Decimal("3500.00") + Decimal("2800.00"),
+        )
+
     def test_list_and_stats_filter_by_created_date_range(self):
         from datetime import datetime, timezone
 
         self._auth("admin_user")
         nov = self._create_courier_job(total_amount="10000.00")
         dec = self._create_courier_job(total_amount="20000.00")
+        nov_royal = self._create_courier_job(
+            fulfillment_channel="royal",
+            royal_amount="1500.00",
+        )
+        dec_royal = self._create_courier_job(
+            fulfillment_channel="royal",
+            royal_amount="2700.00",
+        )
         self.assertEqual(nov.status_code, 201)
         self.assertEqual(dec.status_code, 201)
+        self.assertEqual(nov_royal.status_code, 201)
+        self.assertEqual(dec_royal.status_code, 201)
 
         Order.objects.filter(pk=nov.data["data"]["id"]).update(
             created_at=datetime(2026, 11, 15, 12, 0, tzinfo=timezone.utc),
         )
         Order.objects.filter(pk=dec.data["data"]["id"]).update(
             created_at=datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc),
+        )
+        Order.objects.filter(pk=nov_royal.data["data"]["id"]).update(
+            created_at=datetime(2026, 11, 16, 12, 0, tzinfo=timezone.utc),
+        )
+        Order.objects.filter(pk=dec_royal.data["data"]["id"]).update(
+            created_at=datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc),
         )
 
         listed = self.client.get(
@@ -553,7 +682,9 @@ class OrderAPITests(TestCase):
         self.assertEqual(listed.status_code, 200)
         ids = {row["id"] for row in listed.data["data"]}
         self.assertIn(dec.data["data"]["id"], ids)
+        self.assertIn(dec_royal.data["data"]["id"], ids)
         self.assertNotIn(nov.data["data"]["id"], ids)
+        self.assertNotIn(nov_royal.data["data"]["id"], ids)
 
         stats = self.client.get(
             "/api/v1/orders/stats/",
@@ -562,11 +693,17 @@ class OrderAPITests(TestCase):
         self.assertEqual(stats.status_code, 200)
         self.assertEqual(
             Decimal(stats.data["data"]["total_collect_amount"]),
-            Decimal(dec.data["data"]["total_amount"]),
+            Decimal(dec.data["data"]["total_amount"])
+            + Decimal(dec_royal.data["data"]["total_amount"]),
         )
         self.assertEqual(
             Decimal(stats.data["data"]["outstanding_debt"]),
-            Decimal(dec.data["data"]["original_amount"]),
+            Decimal(dec.data["data"]["original_amount"])
+            + Decimal(dec_royal.data["data"]["original_amount"]),
+        )
+        self.assertEqual(
+            Decimal(stats.data["data"]["total_royal_charges"]),
+            Decimal("2700.00"),
         )
 
     def test_status_can_change_to_any_value(self):
@@ -722,6 +859,8 @@ class OrderAPITests(TestCase):
                 "receiver_phone": "09990001122",
                 "receiver_phone2": "09990003344",
                 "receiver_address": "Bahan",
+                "receiver_city": "Yangon",
+                "receiver_township": "Bahan",
                 "original_amount": "50000.00",
                 "note": "Updated job",
             },
@@ -733,6 +872,8 @@ class OrderAPITests(TestCase):
         self.assertEqual(data["customer"]["phone"], "09990001122")
         self.assertEqual(data["customer"]["phone2"], "09990003344")
         self.assertEqual(data["customer"]["address"], "Bahan")
+        self.assertEqual(data["customer"]["city"], "Yangon")
+        self.assertEqual(data["customer"]["township"], "Bahan")
         self.assertEqual(data["original_amount"], "50000.00")
         self.assertEqual(data["note"], "Updated job")
 
@@ -874,6 +1015,11 @@ class OrderAPITests(TestCase):
         sheet = workbook.active
         rows = list(sheet.iter_rows(values_only=True))
         self.assertEqual(rows[0], EXPORT_HEADERS)
+        self.assertIn("City", EXPORT_HEADERS)
+        self.assertIn("Township", EXPORT_HEADERS)
+        exported = next(row for row in rows[1:] if row[0] == order_number)
+        self.assertEqual(exported[EXPORT_HEADERS.index("City")], "Yangon")
+        self.assertEqual(exported[EXPORT_HEADERS.index("Township")], "Yangon")
         numbers = [row[0] for row in rows[1:]]
         self.assertIn(order_number, numbers)
 

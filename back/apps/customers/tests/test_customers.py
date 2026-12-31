@@ -71,6 +71,80 @@ class CustomerAPITests(TestCase):
         detail = self.client.get(f"/api/v1/customers/{customer_id}/")
         self.assertEqual(detail.status_code, 200)
         self.assertEqual(detail.data["data"]["name"], "Su Su")
+        self.assertEqual(detail.data["data"]["city"], "Yangon")
+        self.assertEqual(detail.data["data"]["township"], "Yangon")
+
+    def test_staff_can_create_customer_with_city_and_township(self):
+        self._auth("staff_user")
+        created = self.client.post(
+            "/api/v1/customers/",
+            {
+                "name": "Mya Mya",
+                "phone": "09888881111",
+                "address": "No. 12",
+                "city": "Mandalay",
+                "township": "Chanayethazan",
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.data["data"]["city"], "Mandalay")
+        self.assertEqual(created.data["data"]["township"], "Chanayethazan")
+
+        blank = self.client.post(
+            "/api/v1/customers/",
+            {
+                "name": "Blank Place",
+                "phone": "09888882222",
+                "city": "",
+                "township": "",
+            },
+            format="json",
+        )
+        self.assertEqual(blank.status_code, 201)
+        self.assertEqual(blank.data["data"]["city"], "Yangon")
+        self.assertEqual(blank.data["data"]["township"], "Yangon")
+
+    def test_customer_city_and_township_must_match_known_lists(self):
+        self._auth("staff_user")
+        unknown_city = self.client.post(
+            "/api/v1/customers/",
+            {
+                "name": "Bad City",
+                "phone": "09888883333",
+                "city": "NotACity",
+                "township": "Yangon",
+            },
+            format="json",
+        )
+        self.assertEqual(unknown_city.status_code, 400)
+        self.assertIn("city", unknown_city.data["errors"])
+
+        mismatched = self.client.post(
+            "/api/v1/customers/",
+            {
+                "name": "Bad Township",
+                "phone": "09888884444",
+                "city": "Mandalay",
+                "township": "Sanchaung",
+            },
+            format="json",
+        )
+        self.assertEqual(mismatched.status_code, 400)
+        self.assertIn("township", mismatched.data["errors"])
+
+        xss = self.client.post(
+            "/api/v1/customers/",
+            {
+                "name": "Script City",
+                "phone": "09888885555",
+                "city": "<script>alert(1)</script>",
+                "township": "Yangon",
+            },
+            format="json",
+        )
+        self.assertEqual(xss.status_code, 400)
+        self.assertIn("city", xss.data["errors"])
 
     def test_staff_can_create_and_search_customer_phone2(self):
         self._auth("staff_user")

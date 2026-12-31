@@ -6,6 +6,7 @@ import Sidebar from "@/components/Sidebar";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ApiError } from "@/lib/api";
+import { uiCopy } from "@/lib/bilingual";
 import {
   clearFieldError,
   fieldErrorClass,
@@ -269,7 +270,7 @@ function validateProductForm(
 export default function ProductsPage() {
   const { language } = useLanguage();
   const { canWrite } = useAuth();
-  const t = translations[language];
+  const t = uiCopy(language, translations);
 
   const [products, setProducts] = useState<ApiProduct[]>([]);
   const [resultCount, setResultCount] = useState(0);
@@ -578,7 +579,10 @@ export default function ProductsPage() {
             <div>
               <div className="mb-2 text-sm font-medium text-neutral-500">
                 <Link href="/" className="hover:text-orange-600">
-                  {language === "en" ? "Dashboard" : "ပင်မစာမျက်နှာ"}
+                  {uiCopy(language, {
+                    en: "Dashboard",
+                    my: "ပင်မစာမျက်နှာ",
+                  })}
                 </Link>
                 <span className="mx-2">/</span>
                 <span className="text-neutral-800">{t.title}</span>

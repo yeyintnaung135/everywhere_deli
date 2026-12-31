@@ -39,6 +39,7 @@ const en = {
     pendingOrders: "Pending Orders",
     totalRevenue: "Total Revenue",
     outstandingDebt: "Outstanding Debt",
+    royalChgsTotal: "Royal Chgs Total",
     newOrders: "New Orders",
     outForDelivery: "Out for Delivery",
     completedToday: "Completed Today",

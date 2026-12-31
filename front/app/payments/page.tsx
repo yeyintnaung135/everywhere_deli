@@ -5,6 +5,7 @@ import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ApiError } from "@/lib/api";
+import { uiCopy } from "@/lib/bilingual";
 import { countPayments, listPayments } from "@/lib/payments";
 import type {
   ApiPayment,
@@ -161,7 +162,7 @@ function formatDisplayDate(iso: string | null): string {
 
 export default function PaymentsPage() {
   const { language } = useLanguage();
-  const t = translations[language];
+  const t = uiCopy(language, translations);
 
   const [payments, setPayments] = useState<ApiPayment[]>([]);
   const [resultCount, setResultCount] = useState(0);
@@ -324,7 +325,10 @@ export default function PaymentsPage() {
             <div>
               <div className="mb-2 text-sm font-medium text-neutral-500">
                 <Link href="/" className="hover:text-orange-600">
-                  {language === "en" ? "Dashboard" : "ပင်မစာမျက်နှာ"}
+                  {uiCopy(language, {
+                    en: "Dashboard",
+                    my: "ပင်မစာမျက်နှာ",
+                  })}
                 </Link>
                 <span className="mx-2">/</span>
                 <span className="text-neutral-800">{t.title}</span>

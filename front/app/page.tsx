@@ -12,12 +12,14 @@ import {
   Package,
   Clock,
   CheckCircle2,
+  Banknote,
 } from "lucide-react";
 
 import DateRangeFilter from "@/components/DateRangeFilter";
 import Sidebar from "@/components/Sidebar";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
+import { uiCopy } from "@/lib/bilingual";
 import { buildOrdersHref, formatDateRangeLabel } from "@/lib/dateRange";
 import { countDeliveries } from "@/lib/deliveries";
 import { countOrders, getOrderStats, listOrders } from "@/lib/orders";
@@ -47,11 +49,13 @@ function formatMoney(value: number | null): string {
 }
 
 export default function DashboardPage() {
+  const { language } = useLanguage();
+
   return (
     <Suspense
       fallback={
         <div className="flex min-h-screen w-full items-center justify-center bg-[#f8f9fb] text-sm text-neutral-500">
-          Loading...
+          {uiCopy(language, { en: "Loading...", my: "ဖွင့်နေသည်..." })}
         </div>
       }
     >
@@ -77,6 +81,7 @@ function DashboardPageContent() {
   const [outForDelivery, setOutForDelivery] = useState<number | null>(null);
   const [totalRevenue, setTotalRevenue] = useState<number | null>(null);
   const [outstandingDebt, setOutstandingDebt] = useState<number | null>(null);
+  const [royalChgsTotal, setRoyalChgsTotal] = useState<number | null>(null);
   const [recentOrders, setRecentOrders] = useState<OrderRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -148,6 +153,7 @@ function DashboardPageContent() {
         setRecentOrders(recent.orders);
         setTotalRevenue(Number(stats.total_revenue) || 0);
         setOutstandingDebt(Number(stats.outstanding_debt) || 0);
+        setRoyalChgsTotal(Number(stats.total_royal_charges) || 0);
       } catch (err) {
         if (!cancelled) {
           setError(
@@ -156,6 +162,7 @@ function DashboardPageContent() {
           setRecentOrders([]);
           setTotalRevenue(null);
           setOutstandingDebt(null);
+          setRoyalChgsTotal(null);
         }
       } finally {
         if (!cancelled) {
@@ -224,6 +231,13 @@ function DashboardPageContent() {
       title: t.dashboard.outstandingDebt,
       value: formatMoney(outstandingDebt),
       icon: Package,
+      showMmk: true,
+      href: ordersHref,
+    },
+    {
+      title: t.dashboard.royalChgsTotal,
+      value: formatMoney(royalChgsTotal),
+      icon: Banknote,
       showMmk: true,
       href: ordersHref,
     },
@@ -323,7 +337,7 @@ function DashboardPageContent() {
             </div>
           </div>
 
-          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {stats.map((stat) => {
               const Icon = stat.icon;
 

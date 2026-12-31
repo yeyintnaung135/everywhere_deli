@@ -2,6 +2,13 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from apps.common.locations import (
+    DEFAULT_LOCATION,
+    INVALID_CITY,
+    INVALID_TOWNSHIP,
+    canonicalize_city,
+    canonicalize_township,
+)
 from apps.common.validators import clean_phone, clean_plain_text
 from apps.customers.models import Customer
 from apps.orders.models import (
@@ -32,10 +39,22 @@ def _ensure_delivery_date_for_channel(channel, delivery_date):
         raise serializers.ValidationError({"delivery_date": [DELIVERY_DATE_REQUIRED]})
 
 
+def _canonical_receiver_location(city, township, *, city_field, township_field):
+    city_value = (city or "").strip() or DEFAULT_LOCATION
+    township_value = (township or "").strip() or DEFAULT_LOCATION
+    canonical_city = canonicalize_city(city_value)
+    if not canonical_city:
+        raise serializers.ValidationError({city_field: [INVALID_CITY]})
+    canonical_township = canonicalize_township(canonical_city, township_value)
+    if not canonical_township:
+        raise serializers.ValidationError({township_field: [INVALID_TOWNSHIP]})
+    return canonical_city, canonical_township
+
+
 class OrderCustomerSerializer(serializers.ModelSerializer):
     class Meta:
         model = Customer
-        fields = ("id", "name", "phone", "phone2", "address", "is_active")
+        fields = ("id", "name", "phone", "phone2", "address", "city", "township", "is_active")
 
 
 class OrderShopSerializer(serializers.ModelSerializer):
@@ -227,6 +246,20 @@ class OrderCreateSerializer(serializers.Serializer):
         max_length=2000,
         help_text="Optional typed receiver address. Saved on the customer when resolving by phone 1.",
     )
+    receiver_city = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=100,
+        help_text="Optional typed receiver city. Saved on the customer. Defaults to Yangon for new customers.",
+    )
+    receiver_township = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=100,
+        help_text="Optional typed receiver township. Saved on the customer. Defaults to Yangon for new customers.",
+    )
     pickup_date = serializers.DateField(
         required=False,
         allow_null=True,
@@ -347,12 +380,20 @@ class OrderCreateSerializer(serializers.Serializer):
             value, max_length=2000, required=False, allow_newlines=True
         )
 
+    def validate_receiver_city(self, value):
+        return clean_plain_text(value, max_length=100, required=False)
+
+    def validate_receiver_township(self, value):
+        return clean_plain_text(value, max_length=100, required=False)
+
     def validate(self, attrs):
         customer = attrs.get("customer")
         receiver_name = attrs.pop("receiver_name", "") or ""
         receiver_phone = attrs.pop("receiver_phone", "") or ""
         receiver_phone2 = attrs.pop("receiver_phone2", "") or ""
         receiver_address = attrs.pop("receiver_address", "") or ""
+        receiver_city = attrs.pop("receiver_city", "") or ""
+        receiver_township = attrs.pop("receiver_township", "") or ""
 
         if customer is None and not (receiver_name and receiver_phone):
             raise serializers.ValidationError(
@@ -363,12 +404,22 @@ class OrderCreateSerializer(serializers.Serializer):
                 }
             )
 
+        if customer is None or receiver_city or receiver_township:
+            receiver_city, receiver_township = _canonical_receiver_location(
+                receiver_city,
+                receiver_township,
+                city_field="receiver_city",
+                township_field="receiver_township",
+            )
+
         attrs["customer"] = resolve_order_customer(
             customer=customer,
             receiver_name=receiver_name,
             receiver_phone=receiver_phone,
             receiver_phone2=receiver_phone2,
             receiver_address=receiver_address,
+            receiver_city=receiver_city,
+            receiver_township=receiver_township,
         )
         channel = attrs.get("fulfillment_channel", FulfillmentChannel.DELIVERY)
         _ensure_delivery_date_for_channel(channel, attrs.get("delivery_date"))
@@ -409,6 +460,18 @@ class OrderUpdateSerializer(serializers.Serializer):
         allow_blank=True,
         max_length=2000,
         help_text="Optional receiver address.",
+    )
+    receiver_city = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=100,
+        help_text="Optional receiver city.",
+    )
+    receiver_township = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=100,
+        help_text="Optional receiver township.",
     )
     pickup_date = serializers.DateField(required=False, allow_null=True)
     delivery_date = serializers.DateField(
@@ -504,6 +567,12 @@ class OrderUpdateSerializer(serializers.Serializer):
             value, max_length=2000, required=False, allow_newlines=True
         )
 
+    def validate_receiver_city(self, value):
+        return clean_plain_text(value, max_length=100, required=False)
+
+    def validate_receiver_township(self, value):
+        return clean_plain_text(value, max_length=100, required=False)
+
     def validate(self, attrs):
         has_receiver = any(
             key in attrs
@@ -512,6 +581,8 @@ class OrderUpdateSerializer(serializers.Serializer):
                 "receiver_phone",
                 "receiver_phone2",
                 "receiver_address",
+                "receiver_city",
+                "receiver_township",
             )
         )
         if has_receiver:
@@ -526,17 +597,27 @@ class OrderUpdateSerializer(serializers.Serializer):
                     }
                 )
 
+            receiver_city, receiver_township = _canonical_receiver_location(
+                attrs.get("receiver_city") or "",
+                attrs.get("receiver_township") or "",
+                city_field="receiver_city",
+                township_field="receiver_township",
+            )
             attrs["customer"] = resolve_order_customer(
                 customer=None,
                 receiver_name=name,
                 receiver_phone=phone,
                 receiver_phone2=attrs.get("receiver_phone2") or "",
                 receiver_address=attrs.get("receiver_address") or "",
+                receiver_city=receiver_city,
+                receiver_township=receiver_township,
             )
             attrs.pop("receiver_name", None)
             attrs.pop("receiver_phone", None)
             attrs.pop("receiver_phone2", None)
             attrs.pop("receiver_address", None)
+            attrs.pop("receiver_city", None)
+            attrs.pop("receiver_township", None)
 
         order = self.context.get("order")
         channel = attrs.get(
@@ -588,6 +669,13 @@ class OrderStatsSerializer(serializers.Serializer):
         decimal_places=2,
         help_text=(
             "Sum of collect amounts (total_amount) for all non-cancelled orders."
+        ),
+    )
+    total_royal_charges = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        help_text=(
+            "Sum of royal_amount for non-cancelled royal-channel orders."
         ),
     )
 

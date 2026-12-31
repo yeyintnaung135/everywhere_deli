@@ -39,6 +39,8 @@ export type CreateOrderInput = {
   receiver_phone?: string;
   receiver_phone2?: string;
   receiver_address?: string;
+  receiver_city?: string;
+  receiver_township?: string;
   pickup_date?: string;
   delivery_date?: string | null;
   original_amount?: string;
@@ -328,6 +330,16 @@ export async function createOrder(input: CreateOrderInput): Promise<OrderRow> {
     payload.receiver_address = receiverAddress;
   }
 
+  const receiverCity = input.receiver_city?.trim();
+  if (receiverCity) {
+    payload.receiver_city = receiverCity;
+  }
+
+  const receiverTownship = input.receiver_township?.trim();
+  if (receiverTownship) {
+    payload.receiver_township = receiverTownship;
+  }
+
   if (input.pickup_date) {
     payload.pickup_date = input.pickup_date;
   }
@@ -379,6 +391,8 @@ export type UpdateOrderInput = {
   receiver_phone?: string;
   receiver_phone2?: string;
   receiver_address?: string;
+  receiver_city?: string;
+  receiver_township?: string;
   pickup_date?: string | null;
   delivery_date?: string | null;
   original_amount?: string;
@@ -429,6 +443,14 @@ export async function updateOrder(
 
   if ("receiver_address" in input) {
     payload.receiver_address = input.receiver_address?.trim() || "";
+  }
+
+  if ("receiver_city" in input) {
+    payload.receiver_city = input.receiver_city?.trim() || "";
+  }
+
+  if ("receiver_township" in input) {
+    payload.receiver_township = input.receiver_township?.trim() || "";
   }
 
   if ("pickup_date" in input) {
@@ -507,6 +529,7 @@ export type OrderStats = {
   total_revenue: string;
   outstanding_debt: string;
   total_collect_amount: string;
+  total_royal_charges: string;
 };
 
 export type OrderStatsParams = {

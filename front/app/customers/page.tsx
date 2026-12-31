@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
+import SearchableSelect from "@/components/SearchableSelect";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ApiError } from "@/lib/api";
@@ -17,7 +18,14 @@ import {
   createCustomer,
   listCustomers,
 } from "@/lib/customers";
-import type { CustomerRow } from "@/lib/types";
+import { uiCopy } from "@/lib/bilingual";
+import {
+  cityOptions,
+  defaultTownshipForCity,
+  displayLocationName,
+  townshipsForCity,
+} from "@/lib/myanmarLocations";
+import { DEFAULT_LOCATION, type CustomerRow } from "@/lib/types";
 import {
   Search,
   Plus,
@@ -63,6 +71,10 @@ const translations = {
     detail: "Customer Details",
     email: "Email",
     address: "Address",
+    city: "City",
+    township: "Township",
+    searchLocation: "Type to search",
+    noLocationMatches: "No matches",
     joined: "Joined Date",
     close: "Close",
     showing: "Showing",
@@ -105,6 +117,10 @@ const translations = {
     detail: "ဖောက်သည်အချက်အလက်",
     email: "အီးမေးလ်",
     address: "လိပ်စာ",
+    city: "မြို့",
+    township: "မြို့နယ်",
+    searchLocation: "ရိုက်ရှာရန်",
+    noLocationMatches: "မတွေ့ပါ",
     joined: "စာရင်းသွင်းရက်",
     close: "ပိတ်ရန်",
     showing: "ပြသနေသည်",
@@ -176,7 +192,7 @@ function statusToIsActive(status: string): boolean | null {
 export default function CustomersPage() {
   const { language } = useLanguage();
   const { canWrite } = useAuth();
-  const t = translations[language];
+  const t = uiCopy(language, translations);
 
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
   const [resultCount, setResultCount] = useState(0);
@@ -195,6 +211,8 @@ export default function CustomersPage() {
   const [createName, setCreateName] = useState("");
   const [createPhone, setCreatePhone] = useState("");
   const [createAddress, setCreateAddress] = useState("");
+  const [createCity, setCreateCity] = useState(DEFAULT_LOCATION);
+  const [createTownship, setCreateTownship] = useState(DEFAULT_LOCATION);
   const [createNote, setCreateNote] = useState("");
   const [createError, setCreateError] = useState("");
   const [createFieldErrors, setCreateFieldErrors] = useState<
@@ -320,6 +338,8 @@ export default function CustomersPage() {
     setCreateName("");
     setCreatePhone("");
     setCreateAddress("");
+    setCreateCity(DEFAULT_LOCATION);
+    setCreateTownship(DEFAULT_LOCATION);
     setCreateNote("");
     setCreateError("");
   }
@@ -363,6 +383,8 @@ export default function CustomersPage() {
         name: createName,
         phone: createPhone,
         address: createAddress,
+        city: createCity,
+        township: createTownship,
         note: createNote,
       });
       setShowCreate(false);
@@ -389,7 +411,10 @@ export default function CustomersPage() {
             <div>
               <div className="mb-2 text-sm font-medium text-neutral-500">
                 <Link href="/" className="hover:text-orange-600">
-                  {language === "en" ? "Dashboard" : "ပင်မစာမျက်နှာ"}
+                  {uiCopy(language, {
+                    en: "Dashboard",
+                    my: "ပင်မစာမျက်နှာ",
+                  })}
                 </Link>
                 <span className="mx-2">/</span>
                 <span className="text-neutral-800">{t.title}</span>
@@ -757,6 +782,20 @@ export default function CustomersPage() {
               </div>
 
               <div>
+                <p className="mb-1 text-neutral-500">{t.city}</p>
+                <p className="font-semibold text-neutral-900">
+                  {displayLocationName(selectedCustomer.city, language)}
+                </p>
+              </div>
+
+              <div>
+                <p className="mb-1 text-neutral-500">{t.township}</p>
+                <p className="font-semibold text-neutral-900">
+                  {displayLocationName(selectedCustomer.township, language)}
+                </p>
+              </div>
+
+              <div>
                 <p className="mb-1 text-neutral-500">{t.joined}</p>
                 <p className="flex items-center gap-2 font-semibold text-neutral-900">
                   <CalendarDays size={15} />
@@ -881,6 +920,66 @@ export default function CustomersPage() {
                 />
                 {createFieldErrors.address ? (
                   <p className="mt-1 text-sm text-red-600">{createFieldErrors.address}</p>
+                ) : null}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm text-neutral-500">
+                  {t.city}
+                </label>
+                <SearchableSelect
+                  value={createCity}
+                  options={cityOptions(createCity)}
+                  placeholder={t.searchLocation}
+                  emptyMessage={t.noLocationMatches}
+                  getOptionLabel={(option) => displayLocationName(option, language)}
+                  aria-label={t.city}
+                  disabled={creating}
+                  onChange={(nextCity) => {
+                    setCreateCity(nextCity);
+                    const nextTownships = townshipsForCity(nextCity);
+                    if (!nextTownships.includes(createTownship)) {
+                      setCreateTownship(defaultTownshipForCity(nextCity));
+                    }
+                    setCreateFieldErrors((prev) => clearFieldError(prev, "city"));
+                  }}
+                  className={fieldErrorClass(
+                    "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                    Boolean(createFieldErrors.city),
+                  )}
+                />
+                {createFieldErrors.city ? (
+                  <p className="mt-1 text-sm text-red-600">{createFieldErrors.city}</p>
+                ) : null}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm text-neutral-500">
+                  {t.township}
+                </label>
+                <SearchableSelect
+                  value={createTownship}
+                  options={townshipsForCity(createCity, createTownship)}
+                  placeholder={t.searchLocation}
+                  emptyMessage={t.noLocationMatches}
+                  getOptionLabel={(option) => displayLocationName(option, language)}
+                  aria-label={t.township}
+                  disabled={creating}
+                  onChange={(nextTownship) => {
+                    setCreateTownship(nextTownship);
+                    setCreateFieldErrors((prev) =>
+                      clearFieldError(prev, "township"),
+                    );
+                  }}
+                  className={fieldErrorClass(
+                    "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm text-neutral-900 outline-none focus:border-orange-400",
+                    Boolean(createFieldErrors.township),
+                  )}
+                />
+                {createFieldErrors.township ? (
+                  <p className="mt-1 text-sm text-red-600">
+                    {createFieldErrors.township}
+                  </p>
                 ) : null}
               </div>
 

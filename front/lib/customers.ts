@@ -1,5 +1,6 @@
 import { api } from "@/lib/api";
 import {
+  DEFAULT_LOCATION,
   mapCustomer,
   type ApiCustomer,
   type ApiListMeta,
@@ -22,6 +23,8 @@ export type CreateCustomerInput = {
   name: string;
   phone: string;
   address?: string;
+  city?: string;
+  township?: string;
   note?: string;
 };
 
@@ -78,6 +81,9 @@ export async function createCustomer(
   if (address) {
     payload.address = address;
   }
+
+  payload.city = input.city?.trim() || DEFAULT_LOCATION;
+  payload.township = input.township?.trim() || DEFAULT_LOCATION;
 
   const note = input.note?.trim();
   if (note) {

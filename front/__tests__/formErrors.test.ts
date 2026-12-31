@@ -17,15 +17,17 @@ describe("translateValidationMessage", () => {
   it("translates common validators to Myanmar", () => {
     expect(
       translateValidationMessage("This field may not be blank.", "my"),
-    ).toBe("ဤအကွက်ကို အလွတ်မထားရပါ။");
+    ).toBe("ဤအကွက်ကို အလွတ်မထားရပါ။ (This field may not be blank.)");
     expect(
       translateValidationMessage(
         "Enter a valid phone number using digits and + - ( ) spaces only.",
         "my",
       ),
-    ).toBe("ဖုန်းနံပါတ်တွင် ကိန်းဂဏန်းနှင့် + - ( ) နေရာလွတ်သာ သုံးပါ။");
+    ).toBe(
+      "ဖုန်းနံပါတ်တွင် ကိန်းဂဏန်းနှင့် + - ( ) နေရာလွတ်သာ သုံးပါ။ (Enter a valid phone number using digits and + - ( ) spaces only.)",
+    );
     expect(translateValidationMessage("This field is required.", "my")).toBe(
-      "ဤအကွက် လိုအပ်သည်။",
+      "ဤအကွက် လိုအပ်သည်။ (This field is required.)",
     );
   });
 
@@ -35,12 +37,14 @@ describe("translateValidationMessage", () => {
         "Ensure this field has no more than 30 characters.",
         "my",
       ),
-    ).toBe("ဤအကွက်သည် စာလုံး 30 လုံးထက် မကျော်ရပါ။");
+    ).toBe(
+      "ဤအကွက်သည် စာလုံး 30 လုံးထက် မကျော်ရပါ။ (Ensure this field has no more than 30 characters.)",
+    );
   });
 
   it("falls back for unknown Myanmar messages", () => {
     expect(translateValidationMessage("Something weird happened.", "my")).toBe(
-      "အချက်အလက် မမှန်ကန်ပါ။",
+      "အချက်အလက် မမှန်ကန်ပါ။ (Something weird happened.)",
     );
   });
 });
@@ -53,8 +57,10 @@ describe("parseFieldErrors", () => {
     });
 
     const parsed = parseFieldErrors(error, "my");
-    expect(parsed.fields.receiver_phone).toBe("ဤအကွက်ကို အလွတ်မထားရပါ။");
-    expect(parsed.fields.shop).toBe("ဤအကွက် လိုအပ်သည်။");
+    expect(parsed.fields.receiver_phone).toBe(
+      "ဤအကွက်ကို အလွတ်မထားရပါ။ (This field may not be blank.)",
+    );
+    expect(parsed.fields.shop).toBe("ဤအကွက် လိုအပ်သည်။ (This field is required.)");
     expect(parsed.form).toBeUndefined();
   });
 
@@ -63,7 +69,9 @@ describe("parseFieldErrors", () => {
       detail: ["Invalid username or password."],
     });
     const parsed = parseFieldErrors(error, "my");
-    expect(parsed.form).toBe("အသုံးပြုသူအမည် သို့မဟုတ် စကားဝှက် မမှန်ကန်ပါ။");
+    expect(parsed.form).toBe(
+      "အသုံးပြုသူအမည် သို့မဟုတ် စကားဝှက် မမှန်ကန်ပါ။ (Invalid username or password.)",
+    );
   });
 
   it("passes through English field messages", () => {

@@ -49,6 +49,8 @@ const apiOrders: ApiOrder[] = [
       phone: "09 123456789",
       phone2: "09 111",
       address: "Sanchaung",
+      city: "Yangon",
+      township: "Sanchaung",
       is_active: true,
     },
     status: "completed",
@@ -291,6 +293,7 @@ describe("OrdersPage", () => {
       total_revenue: "0.00",
       outstanding_debt: "0.00",
       total_collect_amount: "125000.00",
+      total_royal_charges: "0.00",
     });
 
     getOrderDetail.mockImplementation(async (id: number) => findApiOrder(id));
@@ -386,13 +389,15 @@ describe("OrdersPage", () => {
     renderWithLanguage(<OrdersPage />);
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "အော်ဒါများ" }),
+      screen.getByRole("heading", { level: 1, name: /အော်ဒါများ/ }),
     ).toBeInTheDocument();
     expect(await screen.findByText("ORD-1024")).toBeInTheDocument();
     expect(screen.getByText("Aung Aung")).toBeInTheDocument();
     expect(screen.getByText("09 123456789")).toBeInTheDocument();
     expect(screen.getByText("09 111")).toBeInTheDocument();
-    expect(screen.getAllByText("Sanchaung").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/Sanchaung/).length,
+    ).toBeGreaterThan(0);
     expect(screen.getAllByText("Ezee Hub").length).toBeGreaterThan(0);
     expect(screen.queryByText("ORD-1029")).not.toBeInTheDocument();
 
@@ -420,7 +425,7 @@ describe("OrdersPage", () => {
     renderWithLanguage(<OrdersPage />);
     await screen.findByText("ORD-1024");
 
-    await user.selectOptions(screen.getByLabelText("လမ်းကြောင်း"), "royal");
+    await user.selectOptions(screen.getByLabelText(/လမ်းကြောင်း/), "royal");
 
     await waitFor(() => {
       expect(listOrders).toHaveBeenCalledWith(
@@ -441,7 +446,7 @@ describe("OrdersPage", () => {
     await screen.findByText("ORD-1024");
 
     await user.type(
-      screen.getByPlaceholderText("ဆိုင်၊ လက်ခံသူ၊ အော်ဒါရှာရန်..."),
+      screen.getByPlaceholderText(/ဆိုင်၊ လက်ခံသူ၊ အော်ဒါရှာရန်\.\.\./),
       "Su Su",
     );
 
@@ -464,12 +469,12 @@ describe("OrdersPage", () => {
     await screen.findByText("ORD-1024");
 
     await user.type(
-      screen.getByPlaceholderText("ဆိုင်၊ လက်ခံသူ၊ အော်ဒါရှာရန်..."),
+      screen.getByPlaceholderText(/ဆိုင်၊ လက်ခံသူ၊ အော်ဒါရှာရန်\.\.\./),
       "missing-order",
     );
 
     expect(
-      await screen.findByText("ပို့ဆောင်မှုအော်ဒါမတွေ့ပါ"),
+      await screen.findByText(/ပို့ဆောင်မှုအော်ဒါမတွေ့ပါ/),
     ).toBeInTheDocument();
   });
 
@@ -482,17 +487,18 @@ describe("OrdersPage", () => {
     await user.click(screen.getByRole("button", { name: "View ORD-1024" }));
 
     expect(
-      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
+      await screen.findByRole("heading", { name: /အော်ဒါအချက်အလက်/ }),
     ).toBeInTheDocument();
     expect(screen.getByDisplayValue("09 123456789")).toBeInTheDocument();
     expect(screen.getByDisplayValue("09 111")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("Sanchaung")).toBeInTheDocument();
+    expect(screen.getAllByDisplayValue(/Sanchaung/).length).toBeGreaterThan(0);
+    expect(screen.getByDisplayValue(/Yangon/)).toBeInTheDocument();
     expect(screen.getByDisplayValue("Aung Aung")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Close" }));
 
     expect(
-      screen.queryByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
+      screen.queryByRole("heading", { name: /အော်ဒါအချက်အလက်/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -557,13 +563,13 @@ describe("OrdersPage", () => {
 
     await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
     expect(
-      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
+      await screen.findByRole("heading", { name: /အော်ဒါအချက်အလက်/ }),
     ).toBeInTheDocument();
 
     await user.click(
-      screen.getByRole("button", { name: "ငွေကောက်ခံမှတ်ရန်" }),
+      screen.getByRole("button", { name: /ငွေကောက်ခံမှတ်ရန်/ }),
     );
-    await user.click(screen.getByRole("button", { name: "ငွေသိမ်းရန်" }));
+    await user.click(screen.getByRole("button", { name: /ငွေသိမ်းရန်/ }));
 
     await waitFor(() => {
       expect(createOrderPayment).toHaveBeenCalledWith(
@@ -592,15 +598,15 @@ describe("OrdersPage", () => {
 
     await user.click(screen.getByRole("button", { name: "View ORD-1024" }));
     expect(
-      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
+      await screen.findByRole("heading", { name: /အော်ဒါအချက်အလက်/ }),
     ).toBeInTheDocument();
 
     const dialog = screen.getByRole("heading", {
-      name: "အော်ဒါအချက်အလက်",
+      name: /အော်ဒါအချက်အလက်/,
     }).parentElement?.parentElement as HTMLElement;
 
     const settlementSave = within(dialog).getByRole("button", {
-      name: "အခြေချမှုသိမ်းရန်",
+      name: /အခြေချမှုသိမ်းရန်/,
     });
     const settlementForm = settlementSave.closest("form") as HTMLElement;
 
@@ -633,10 +639,10 @@ describe("OrdersPage", () => {
     renderWithLanguage(<OrdersPage />);
     await screen.findByText("ORD-1024");
 
-    await user.click(screen.getByRole("button", { name: "အော်ဒါအသစ်" }));
+    await user.click(screen.getByRole("button", { name: /အော်ဒါအသစ်/ }));
 
     const dialog = screen.getByRole("heading", {
-      name: "ပို့ဆောင်မှုအော်ဒါအသစ်",
+      name: /ပို့ဆောင်မှုအော်ဒါအသစ်/,
     }).parentElement?.parentElement as HTMLElement;
 
     await user.selectOptions(
@@ -644,28 +650,38 @@ describe("OrdersPage", () => {
       "1",
     );
     await user.type(
-      within(dialog).getByPlaceholderText("လက်ခံသူအမည် ရိုက်ထည့်ရန်"),
+      within(dialog).getByPlaceholderText(/လက်ခံသူအမည် ရိုက်ထည့်ရန်/),
       "မောင်မောင်",
     );
     await user.type(
       within(dialog).getByPlaceholderText("09xxxxxxxxx"),
       "09998887766",
     );
+    expect(within(dialog).getAllByDisplayValue(/Yangon/)).toHaveLength(2);
+
     await user.type(
-      within(dialog).getByPlaceholderText("မဖြစ်မနေမဟုတ်"),
+      within(dialog).getByPlaceholderText(/မဖြစ်မနေမဟုတ် \(Optional\)/),
       "09991112233",
     );
     await user.type(
-      within(dialog).getByPlaceholderText("လိပ်စာ (မဖြစ်မနေမဟုတ်)"),
+      within(dialog).getByPlaceholderText(/လိပ်စာ \(မဖြစ်မနေမဟုတ်\)/),
       "စမ်းချောင်း",
     );
+
+    const townshipSelect = within(dialog)
+      .getAllByRole("combobox")
+      .filter((el) => !(el instanceof HTMLSelectElement))[1];
+    await user.click(townshipSelect);
+    await user.clear(townshipSelect);
+    await user.type(townshipSelect, "San");
+    await user.click(within(dialog).getByRole("option", { name: /Sanchaung/ }));
 
     const amountInputs = within(dialog).getAllByPlaceholderText("0");
     await user.type(amountInputs[0], "40800");
     await user.type(amountInputs[1], "4500");
 
     await user.click(
-      within(dialog).getByRole("button", { name: "အော်ဒါဖန်တီးရန်" }),
+      within(dialog).getByRole("button", { name: /အော်ဒါဖန်တီးရန်/ }),
     );
 
     await waitFor(() => {
@@ -676,6 +692,8 @@ describe("OrdersPage", () => {
           receiver_phone: "09998887766",
           receiver_phone2: "09991112233",
           receiver_address: "စမ်းချောင်း",
+          receiver_city: "Yangon",
+          receiver_township: "Sanchaung",
           original_amount: "40800",
           delivery_fee: "4500",
           payment_type: "cash_paid",
@@ -696,10 +714,10 @@ describe("OrdersPage", () => {
     renderWithLanguage(<OrdersPage />);
     await screen.findByText("ORD-1024");
 
-    await user.click(screen.getByRole("button", { name: "အော်ဒါအသစ်" }));
+    await user.click(screen.getByRole("button", { name: /အော်ဒါအသစ်/ }));
 
     const dialog = screen.getByRole("heading", {
-      name: "ပို့ဆောင်မှုအော်ဒါအသစ်",
+      name: /ပို့ဆောင်မှုအော်ဒါအသစ်/,
     }).parentElement?.parentElement as HTMLElement;
 
     expect(within(dialog).queryByText("Royal Chgs")).not.toBeInTheDocument();
@@ -709,7 +727,7 @@ describe("OrdersPage", () => {
       "1",
     );
     await user.type(
-      within(dialog).getByPlaceholderText("လက်ခံသူအမည် ရိုက်ထည့်ရန်"),
+      within(dialog).getByPlaceholderText(/လက်ခံသူအမည် ရိုက်ထည့်ရန်/),
       "မောင်မောင်",
     );
     await user.type(
@@ -719,10 +737,10 @@ describe("OrdersPage", () => {
 
     const channelSelect = within(dialog)
       .getAllByRole("combobox")
-      .find((el) =>
-        Array.from((el as HTMLSelectElement).options).some(
-          (option) => option.value === "royal",
-        ),
+      .find(
+        (el): el is HTMLSelectElement =>
+          el instanceof HTMLSelectElement &&
+          Array.from(el.options).some((option) => option.value === "royal"),
       ) as HTMLSelectElement;
     await user.selectOptions(channelSelect, "royal");
 
@@ -736,7 +754,7 @@ describe("OrdersPage", () => {
     expect(within(dialog).getByText(/45,300/)).toBeInTheDocument();
 
     await user.click(
-      within(dialog).getByRole("button", { name: "အော်ဒါဖန်တီးရန်" }),
+      within(dialog).getByRole("button", { name: /အော်ဒါဖန်တီးရန်/ }),
     );
 
     await waitFor(() => {
@@ -759,19 +777,19 @@ describe("OrdersPage", () => {
 
     await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
     expect(
-      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
+      await screen.findByRole("heading", { name: /အော်ဒါအချက်အလက်/ }),
     ).toBeInTheDocument();
 
     const dialog = screen.getByRole("heading", {
-      name: "အော်ဒါအချက်အလက်",
+      name: /အော်ဒါအချက်အလက်/,
     }).parentElement?.parentElement as HTMLElement;
 
     const channelSelect = within(dialog)
       .getAllByRole("combobox")
-      .find((el) =>
-        Array.from((el as HTMLSelectElement).options).some(
-          (option) => option.value === "royal",
-        ),
+      .find(
+        (el): el is HTMLSelectElement =>
+          el instanceof HTMLSelectElement &&
+          Array.from(el.options).some((option) => option.value === "royal"),
       ) as HTMLSelectElement;
     await user.selectOptions(channelSelect, "royal");
 
@@ -779,7 +797,7 @@ describe("OrdersPage", () => {
     await user.clear(royalInput);
     await user.type(royalInput, "2800");
 
-    await user.click(within(dialog).getByRole("button", { name: "အော်ဒါသိမ်းရန်" }));
+    await user.click(within(dialog).getByRole("button", { name: /အော်ဒါသိမ်းရန်/ }));
 
     await waitFor(() => {
       expect(updateOrder).toHaveBeenCalledWith(
@@ -812,22 +830,22 @@ describe("OrdersPage", () => {
 
     await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
     expect(
-      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
+      await screen.findByRole("heading", { name: /အော်ဒါအချက်အလက်/ }),
     ).toBeInTheDocument();
 
-    const statusSelect = screen.getByLabelText("အခြေအနေပြောင်းရန်");
+    const statusSelect = screen.getByLabelText(/အခြေအနေပြောင်းရန်/);
     await user.selectOptions(statusSelect, "cancelled");
 
     const nameInput = screen.getByDisplayValue("Hla Hla");
     await user.clear(nameInput);
     await user.type(nameInput, "Updated Name");
 
-    await user.click(screen.getByRole("button", { name: "အော်ဒါသိမ်းရန်" }));
+    await user.click(screen.getByRole("button", { name: /အော်ဒါသိမ်းရန်/ }));
     expect(
-      await screen.findByRole("heading", { name: "အော်ဒါပယ်ဖျက်မလား။" }),
+      await screen.findByRole("heading", { name: /အော်ဒါပယ်ဖျက်မလား။/ }),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "ပယ်ဖျက်မည်" }));
+    await user.click(screen.getByRole("button", { name: /ပယ်ဖျက်မည်/ }));
 
     await waitFor(() => {
       expect(updateOrder).toHaveBeenCalledWith(
@@ -848,18 +866,18 @@ describe("OrdersPage", () => {
     renderWithLanguage(<OrdersPage />);
     await screen.findByText("ORD-1024");
 
-    await user.click(screen.getByRole("button", { name: "အော်ဒါအသစ်" }));
+    await user.click(screen.getByRole("button", { name: /အော်ဒါအသစ်/ }));
     expect(
       await screen.findByRole("heading", {
-        name: "ပို့ဆောင်မှုအော်ဒါအသစ်",
+        name: /ပို့ဆောင်မှုအော်ဒါအသစ်/,
       }),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "အော်ဒါဖန်တီးရန်" }));
+    await user.click(screen.getByRole("button", { name: /အော်ဒါဖန်တီးရန်/ }));
 
-    expect(await screen.findByText("ဆိုင်လိုအပ်သည်။")).toBeInTheDocument();
-    expect(screen.getByText("လက်ခံသူအမည်လိုအပ်သည်။")).toBeInTheDocument();
-    expect(screen.getByText("လက်ခံသူဖုန်းလိုအပ်သည်။")).toBeInTheDocument();
+    expect(await screen.findByText(/ဆိုင်လိုအပ်သည်။/)).toBeInTheDocument();
+    expect(screen.getByText(/လက်ခံသူအမည်လိုအပ်သည်။/)).toBeInTheDocument();
+    expect(screen.getByText(/လက်ခံသူဖုန်းလိုအပ်သည်။/)).toBeInTheDocument();
     expect(createOrder).not.toHaveBeenCalled();
   });
 
@@ -871,22 +889,22 @@ describe("OrdersPage", () => {
 
     await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
     expect(
-      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
+      await screen.findByRole("heading", { name: /အော်ဒါအချက်အလက်/ }),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "ဖျက်ရန်" }));
+    await user.click(screen.getByRole("button", { name: /ဖျက်ရန်/ }));
     expect(
-      await screen.findByRole("heading", { name: "အော်ဒါပယ်ဖျက်မလား။" }),
+      await screen.findByRole("heading", { name: /အော်ဒါပယ်ဖျက်မလား။/ }),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "ပယ်ဖျက်မည်" }));
+    await user.click(screen.getByRole("button", { name: /ပယ်ဖျက်မည်/ }));
 
     await waitFor(() => {
       expect(cancelOrder).toHaveBeenCalledWith(4);
     });
     await waitFor(() => {
       expect(
-        screen.queryByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
+        screen.queryByRole("heading", { name: /အော်ဒါအချက်အလက်/ }),
       ).not.toBeInTheDocument();
     });
   });
@@ -899,11 +917,11 @@ describe("OrdersPage", () => {
 
     await user.click(screen.getByRole("button", { name: "View ORD-1024" }));
     expect(
-      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
+      await screen.findByRole("heading", { name: /အော်ဒါအချက်အလက်/ }),
     ).toBeInTheDocument();
 
     expect(
-      screen.queryByRole("button", { name: "ဖျက်ရန်" }),
+      screen.queryByRole("button", { name: /ဖျက်ရန်/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -917,14 +935,14 @@ describe("OrdersPage", () => {
 
     await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
     expect(
-      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
+      await screen.findByRole("heading", { name: /အော်ဒါအချက်အလက်/ }),
     ).toBeInTheDocument();
 
     expect(
-      screen.queryByLabelText("အခြေအနေပြောင်းရန်"),
+      screen.queryByLabelText(/အခြေအနေပြောင်းရန်/),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "အော်ဒါသိမ်းရန်" }),
+      screen.queryByRole("button", { name: /အော်ဒါသိမ်းရန်/ }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("Su Su")).toBeInTheDocument();
   });
@@ -935,10 +953,10 @@ describe("OrdersPage", () => {
     renderWithLanguage(<OrdersPage />);
     await screen.findByText("ORD-1024");
 
-    await user.click(screen.getByRole("button", { name: "အော်ဒါအသစ်" }));
+    await user.click(screen.getByRole("button", { name: /အော်ဒါအသစ်/ }));
 
     const dialog = screen.getByRole("heading", {
-      name: "ပို့ဆောင်မှုအော်ဒါအသစ်",
+      name: /ပို့ဆောင်မှုအော်ဒါအသစ်/,
     }).parentElement?.parentElement as HTMLElement;
 
     await user.selectOptions(
@@ -946,7 +964,7 @@ describe("OrdersPage", () => {
       "1",
     );
     await user.type(
-      within(dialog).getByPlaceholderText("လက်ခံသူအမည် ရိုက်ထည့်ရန်"),
+      within(dialog).getByPlaceholderText(/လက်ခံသူအမည် ရိုက်ထည့်ရန်/),
       "မောင်မောင်",
     );
     await user.type(
@@ -955,7 +973,7 @@ describe("OrdersPage", () => {
     );
 
     const photoInput = within(dialog).getByLabelText(
-      "ပါဆယ်ပုံ",
+      /ပါဆယ်ပုံ/,
     ) as HTMLInputElement;
     const pdf = new File(["%PDF"], "notes.pdf", { type: "application/pdf" });
     fireEvent.change(photoInput, { target: { files: [pdf] } });
@@ -976,7 +994,7 @@ describe("OrdersPage", () => {
     await user.type(amountInputs[1], "500");
 
     await user.click(
-      within(dialog).getByRole("button", { name: "အော်ဒါဖန်တီးရန်" }),
+      within(dialog).getByRole("button", { name: /အော်ဒါဖန်တီးရန်/ }),
     );
 
     await waitFor(() => {
@@ -996,15 +1014,15 @@ describe("OrdersPage", () => {
 
     await user.click(screen.getByRole("button", { name: "View ORD-1027" }));
     expect(
-      await screen.findByRole("heading", { name: "အော်ဒါအချက်အလက်" }),
+      await screen.findByRole("heading", { name: /အော်ဒါအချက်အလက်/ }),
     ).toBeInTheDocument();
 
-    expect(screen.getByText("ပါဆယ်ပုံ မတွဲရသေးပါ။")).toBeInTheDocument();
+    expect(screen.getByText(/ပါဆယ်ပုံ မတွဲရသေးပါ။/)).toBeInTheDocument();
 
     const photo = new File(["fake-image"], "parcel.jpg", {
       type: "image/jpeg",
     });
-    fireEvent.change(screen.getByLabelText("ပါဆယ်ပုံ"), {
+    fireEvent.change(screen.getByLabelText(/ပါဆယ်ပုံ/), {
       target: { files: [photo] },
     });
 
@@ -1012,9 +1030,9 @@ describe("OrdersPage", () => {
       expect(uploadOrderParcelPhoto).toHaveBeenCalledWith(4, expect.any(File));
     });
 
-    expect(await screen.findByAltText("ပါဆယ်ပုံ")).toBeInTheDocument();
+    expect(await screen.findByAltText(/ပါဆယ်ပုံ/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "ပုံဖယ်ရန်" }));
+    await user.click(screen.getByRole("button", { name: /ပုံဖယ်ရန်/ }));
 
     await waitFor(() => {
       expect(deleteOrderParcelPhoto).toHaveBeenCalledWith(4);
@@ -1027,14 +1045,14 @@ describe("OrdersPage", () => {
     renderWithLanguage(<OrdersPage />);
     await screen.findByText("ORD-1024");
 
-    await user.click(screen.getByRole("button", { name: "ထုတ်ယူရန်" }));
+    await user.click(screen.getByRole("button", { name: /ထုတ်ယူရန်/ }));
 
     const dialog = await screen.findByRole("dialog", {
-      name: "အော်ဒါများ ထုတ်ယူရန်",
+      name: /အော်ဒါများ ထုတ်ယူရန်/,
     });
     expect(dialog).toBeInTheDocument();
     expect(
-      within(dialog).getByRole("button", { name: "ဒေါင်းလုဒ်" }),
+      within(dialog).getByRole("button", { name: /ဒေါင်းလုဒ်/ }),
     ).toBeInTheDocument();
 
     await waitFor(() => {
@@ -1047,9 +1065,9 @@ describe("OrdersPage", () => {
       );
     });
 
-    expect(within(dialog).getByRole("option", { name: "ဆိုင်အားလုံး" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("option", { name: /ဆိုင်အားလုံး/ })).toBeInTheDocument();
     expect(
-      within(dialog).getByRole("option", { name: "အခြေအနေအားလုံး" }),
+      within(dialog).getByRole("option", { name: /^အခြေအနေအားလုံး/ }),
     ).toBeInTheDocument();
   });
 
@@ -1059,10 +1077,10 @@ describe("OrdersPage", () => {
     renderWithLanguage(<OrdersPage />);
     await screen.findByText("ORD-1024");
 
-    await user.click(screen.getByRole("button", { name: "ထုတ်ယူရန်" }));
+    await user.click(screen.getByRole("button", { name: /ထုတ်ယူရန်/ }));
 
     const dialog = await screen.findByRole("dialog", {
-      name: "အော်ဒါများ ထုတ်ယူရန်",
+      name: /အော်ဒါများ ထုတ်ယူရန်/,
     });
 
     await waitFor(() => {
@@ -1077,7 +1095,7 @@ describe("OrdersPage", () => {
     await user.selectOptions(selects[3], "delivery");
     await user.selectOptions(selects[4], "unpaid");
 
-    await user.click(within(dialog).getByRole("button", { name: "ဒေါင်းလုဒ်" }));
+    await user.click(within(dialog).getByRole("button", { name: /ဒေါင်းလုဒ်/ }));
 
     await waitFor(() => {
       expect(exportOrdersExcel).toHaveBeenCalledWith(
@@ -1095,7 +1113,7 @@ describe("OrdersPage", () => {
 
     await waitFor(() => {
       expect(
-        screen.queryByRole("dialog", { name: "အော်ဒါများ ထုတ်ယူရန်" }),
+        screen.queryByRole("dialog", { name: /အော်ဒါများ ထုတ်ယူရန်/ }),
       ).not.toBeInTheDocument();
     });
   });

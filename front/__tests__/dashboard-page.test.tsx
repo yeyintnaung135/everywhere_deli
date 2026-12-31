@@ -106,6 +106,7 @@ describe("DashboardPage", () => {
       total_revenue: "4500.00",
       outstanding_debt: "12500.00",
       total_collect_amount: "20000.00",
+      total_royal_charges: "6300.00",
     });
 
     listOrders.mockResolvedValue({
@@ -118,17 +119,19 @@ describe("DashboardPage", () => {
     renderWithLanguage(<DashboardPage />);
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "ခြုံငုံသုံးသပ်ချက်" }),
+      screen.getByRole("heading", { level: 1, name: /ခြုံငုံသုံးသပ်ချက်/ }),
     ).toBeInTheDocument();
-    expect(screen.getByText("အော်ဒါစုစုပေါင်း")).toBeInTheDocument();
+    expect(screen.getByText(/အော်ဒါစုစုပေါင်း/)).toBeInTheDocument();
     expect(await screen.findByText("1,284")).toBeInTheDocument();
-    expect(screen.getByText("စုစုပေါင်းဝင်ငွေ")).toBeInTheDocument();
+    expect(screen.getByText(/စုစုပေါင်းဝင်ငွေ/)).toBeInTheDocument();
     expect(await screen.findByText("4,500")).toBeInTheDocument();
-    expect(screen.getByText("ကျန်ရှိသောအကြွေး")).toBeInTheDocument();
+    expect(screen.getByText(/ကျန်ရှိသောအကြွေး/)).toBeInTheDocument();
     expect(await screen.findByText("12,500")).toBeInTheDocument();
-    expect(screen.getByText("နောက်ဆုံးအော်ဒါများ")).toBeInTheDocument();
+    expect(screen.getByText(/Royal Chgs စုစုပေါင်း/)).toBeInTheDocument();
+    expect(await screen.findByText("6,300")).toBeInTheDocument();
+    expect(screen.getByText(/နောက်ဆုံးအော်ဒါများ/)).toBeInTheDocument();
     expect(await screen.findByText("ORD-1024")).toBeInTheDocument();
-    expect(screen.getByText("မင်္ဂလာပါ၊ Admin User")).toBeInTheDocument();
+    expect(screen.getByText(/မင်္ဂလာပါ၊ .*Admin User/)).toBeInTheDocument();
   });
 
   it("links recent orders to the orders page", async () => {
@@ -153,7 +156,7 @@ describe("DashboardPage", () => {
     );
 
     expect(
-      screen.getByRole("link", { name: "အားလုံးကြည့်ရန်" }),
+      screen.getByRole("link", { name: /အားလုံးကြည့်ရန်/ }),
     ).toHaveAttribute("href", expect.stringMatching(/^\/orders\?/));
   });
 
@@ -176,6 +179,9 @@ describe("DashboardPage", () => {
     ).toHaveAttribute("href", expect.stringMatching(/^\/orders\?/));
     expect(
       screen.getByRole("link", { name: /ကျန်ရှိသောအကြွေး/i }),
+    ).toHaveAttribute("href", expect.stringMatching(/^\/orders\?/));
+    expect(
+      screen.getByRole("link", { name: /Royal Chgs စုစုပေါင်း/i }),
     ).toHaveAttribute("href", expect.stringMatching(/^\/orders\?/));
   });
 });
