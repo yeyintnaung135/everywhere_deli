@@ -475,6 +475,9 @@ function OrdersPageContent() {
   const [channelFilter, setChannelFilter] = useState<
     "All" | ApiFulfillmentChannel
   >("All");
+  const [paymentTypeFilter, setPaymentTypeFilter] = useState<
+    "All" | ApiOrderPaymentType
+  >("All");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
   const [selectedOrder, setSelectedOrder] = useState<OrderRow | null>(null);
@@ -686,6 +689,7 @@ function OrdersPageContent() {
           status: apiStatus,
           excludeStatus: apiStatus ? null : "cancelled",
           fulfillmentChannel: channelFilter === "All" ? null : channelFilter,
+          paymentType: paymentTypeFilter === "All" ? null : paymentTypeFilter,
           createdFrom: createdFrom || null,
           createdTo: createdTo || null,
         });
@@ -725,6 +729,7 @@ function OrdersPageContent() {
     search,
     status,
     channelFilter,
+    paymentTypeFilter,
     createdFrom,
     createdTo,
     reloadToken,
@@ -1674,13 +1679,36 @@ function OrdersPageContent() {
 
                   <ChevronDown size={14} className="text-neutral-500" />
                 </div>
+
+                <div className="flex items-center gap-2 rounded-xl border border-neutral-300 bg-white px-3">
+                  <Filter size={16} className="text-neutral-500" />
+
+                  <select
+                    value={paymentTypeFilter}
+                    onChange={(e) => {
+                      setPaymentTypeFilter(
+                        e.target.value as "All" | ApiOrderPaymentType,
+                      );
+                      setCurrentPage(1);
+                    }}
+                    aria-label={t.paymentType}
+                    className="bg-transparent py-2.5 text-sm font-medium text-neutral-800 outline-none"
+                  >
+                    <option value="All">{t.allPaymentTypes}</option>
+                    <option value="cash_paid">{t.cashPaid}</option>
+                    <option value="deli_chgs_only">{t.deliChgsOnly}</option>
+                    <option value="package_only">{t.packageOnly}</option>
+                  </select>
+
+                  <ChevronDown size={14} className="text-neutral-500" />
+                </div>
               </div>
             </div>
 
             <div
               className={`w-full overflow-x-auto ${loading ? "opacity-60" : ""}`}
             >
-              <table className="w-full min-w-[1400px] text-left text-sm">
+              <table className="w-full min-w-[1520px] text-left text-sm">
                 <thead className="bg-neutral-50">
                   <tr className="border-b border-neutral-200">
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
@@ -1714,6 +1742,9 @@ function OrdersPageContent() {
                       {t.channel}
                     </th>
                     <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
+                      {t.paymentType}
+                    </th>
+                    <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-neutral-600">
                       {t.status}
                     </th>
                     <th className="px-5 py-4 text-center text-xs font-bold uppercase tracking-wide text-neutral-600">
@@ -1729,9 +1760,13 @@ function OrdersPageContent() {
                       className="transition-colors hover:bg-orange-50/40"
                     >
                       <td className="whitespace-nowrap px-5 py-5">
-                        <span className="font-bold tracking-wide text-neutral-950">
+                        <button
+                          type="button"
+                          onClick={() => void openOrderDetail(order)}
+                          className="font-bold tracking-wide text-orange-700 transition hover:text-orange-800 hover:underline"
+                        >
                           {order.id}
-                        </span>
+                        </button>
                       </td>
 
                       <td className="px-5 py-5 font-semibold text-neutral-950">
@@ -1806,6 +1841,10 @@ function OrdersPageContent() {
                         {channelLabel(order.channel)}
                       </td>
 
+                      <td className="whitespace-nowrap px-5 py-5 text-neutral-800">
+                        {paymentTypeLabel(order.paymentType)}
+                      </td>
+
                       <td className="px-5 py-5">
                         <Badge
                           value={order.status}
@@ -1829,7 +1868,7 @@ function OrdersPageContent() {
                   {!loading && orders.length === 0 && (
                     <tr>
                       <td
-                        colSpan={12}
+                        colSpan={13}
                         className="px-5 py-12 text-center text-neutral-600"
                       >
                         <ShoppingCart

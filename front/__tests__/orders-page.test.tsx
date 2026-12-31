@@ -71,6 +71,7 @@ const apiOrders: ApiOrder[] = [
     status: "processing",
     total_amount: "85000.00",
     fulfillment_channel: "royal",
+    payment_type: "deli_chgs_only",
   }),
   makeOrder({
     id: 3,
@@ -219,6 +220,7 @@ function filterOrders(params: {
   status?: string | null;
   excludeStatus?: string | null;
   fulfillmentChannel?: string | null;
+  paymentType?: string | null;
 }) {
   const page = params.page ?? 1;
   const pageSize = params.pageSize ?? 5;
@@ -236,6 +238,10 @@ function filterOrders(params: {
     rows = rows.filter(
       (order) => order.fulfillment_channel === params.fulfillmentChannel,
     );
+  }
+
+  if (params.paymentType) {
+    rows = rows.filter((order) => order.payment_type === params.paymentType);
   }
 
   if (search) {
@@ -439,6 +445,29 @@ describe("OrdersPage", () => {
     });
   });
 
+  it("filters orders by payment type", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1024");
+
+    await user.selectOptions(
+      screen.getByLabelText(/ငွေပေးအမျိုးအစား/),
+      "deli_chgs_only",
+    );
+
+    await waitFor(() => {
+      expect(listOrders).toHaveBeenCalledWith(
+        expect.objectContaining({ paymentType: "deli_chgs_only" }),
+      );
+    });
+
+    expect(await screen.findByText("ORD-1025")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText("ORD-1024")).not.toBeInTheDocument();
+    });
+  });
+
   it("filters orders by search text", async () => {
     const user = userEvent.setup();
 
@@ -476,6 +505,26 @@ describe("OrdersPage", () => {
     expect(
       await screen.findByText(/ပို့ဆောင်မှုအော်ဒါမတွေ့ပါ/),
     ).toBeInTheDocument();
+  });
+
+  it("opens order details from the order ID", async () => {
+    const user = userEvent.setup();
+
+    renderWithLanguage(<OrdersPage />);
+    await screen.findByText("ORD-1024");
+
+    await user.click(screen.getByRole("button", { name: "ORD-1024" }));
+
+    expect(
+      await screen.findByRole("heading", { name: /အော်ဒါအချက်အလက်/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByDisplayValue("09 123456789")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(
+      screen.queryByRole("heading", { name: /အော်ဒါအချက်အလက်/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("opens and closes the order details modal", async () => {
