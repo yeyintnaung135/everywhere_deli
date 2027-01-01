@@ -1,7 +1,9 @@
 import { Controller, Get, Header } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
+import { Public } from '../auth/decorators.js';
 
 @ApiExcludeController()
+@Public()
 @Controller('redoc')
 export class DocsController {
   @Get()
