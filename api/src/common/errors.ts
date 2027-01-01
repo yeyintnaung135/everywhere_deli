@@ -121,3 +121,20 @@ export class ConflictError extends HttpException {
     super({ detail: message }, HttpStatus.CONFLICT);
   }
 }
+
+export class ReferencedRecordError extends HttpException {
+  constructor() {
+    super(
+      {
+        message:
+          'The request conflicts with the current state of the resource.',
+        errors: {
+          non_field_errors: [
+            'This record is referenced by other records and cannot be deleted.',
+          ],
+        },
+      },
+      HttpStatus.CONFLICT,
+    );
+  }
+}

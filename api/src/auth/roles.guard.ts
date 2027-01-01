@@ -60,6 +60,14 @@ function forbiddenMessage(required: readonly ApiRole[]): string {
     return 'You do not have permission to create users.';
   }
   if (
+    required.length === 3 &&
+    required.includes('admin') &&
+    required.includes('manager') &&
+    required.includes('staff')
+  ) {
+    return 'Admin, manager, or staff access is required to change customers or products.';
+  }
+  if (
     required.length === API_ROLES.length &&
     API_ROLES.every((role) => required.includes(role))
   ) {
