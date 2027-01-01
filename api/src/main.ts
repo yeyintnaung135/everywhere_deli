@@ -9,7 +9,7 @@ async function bootstrap() {
   loadEnvFiles();
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   configureApp(app);
-  const port = envInt('NEST_PORT', envInt('PORT', 3001));
+  const port = envInt('NEST_PORT', envInt('PORT', 8000));
   await app.listen(port);
 }
 

@@ -54,7 +54,8 @@ export class AuthService {
       },
     });
 
-    return this.issueTokenPair(user.id);
+    const pair = await this.issueTokenPair(user.id);
+    return { access: pair.access, refresh: pair.refresh };
   }
 
   async refresh(refreshToken: string): Promise<TokenPair> {

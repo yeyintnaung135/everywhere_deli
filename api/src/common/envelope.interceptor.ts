@@ -13,7 +13,12 @@ import {
   successEnvelope,
 } from './envelope.js';
 
-const SKIP_PREFIXES = ['/api/v1/docs', '/api/v1/schema', '/api/v1/redoc'];
+const SKIP_PREFIXES = [
+  '/api/v1/docs',
+  '/api/v1/schema',
+  '/api/v1/redoc',
+  '/media',
+];
 
 @Injectable()
 export class EnvelopeInterceptor implements NestInterceptor {

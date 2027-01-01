@@ -2,12 +2,14 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
 import { EnvelopeInterceptor } from './common/envelope.interceptor.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
+import { ensureMediaRoot } from './common/media.js';
 import { createValidationPipe } from './common/validation.js';
 import { DEFAULT_CORS_ORIGINS, envBool, envList } from './config/env.js';
 import { setupDocs } from './docs/setup-docs.js';
 
 export function configureApp(app: NestExpressApplication): void {
   app.use(stripTrailingSlash);
+  app.useStaticAssets(ensureMediaRoot(), { prefix: '/media/' });
   app.setGlobalPrefix('api/v1');
   app.enableCors({
     origin: envList('CORS_ALLOWED_ORIGINS', DEFAULT_CORS_ORIGINS),

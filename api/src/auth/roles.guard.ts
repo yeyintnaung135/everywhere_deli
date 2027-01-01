@@ -65,7 +65,7 @@ function forbiddenMessage(required: readonly ApiRole[]): string {
     required.includes('manager') &&
     required.includes('staff')
   ) {
-    return 'Admin, manager, or staff access is required to change customers or products.';
+    return 'Admin, manager, or staff access is required.';
   }
   if (
     required.length === API_ROLES.length &&

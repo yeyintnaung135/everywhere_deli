@@ -3,9 +3,9 @@
 ## Tech Stack
 
 ### Backend
-- Python
-- Django
-- Django REST Framework
+- Node.js
+- NestJS
+- Prisma
 
 ### Frontend
 - Next.js

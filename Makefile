@@ -1,21 +1,17 @@
-
-.PHONY: install dev front back migrate makemigrations shell test clean db-up db-down db-logs seed
-
-PYTHON = back\.venv\Scripts\python.exe
+.PHONY: install dev front api migrate test seed db-up db-down db-logs clean
 
 install:
-	$(PYTHON) -m pip install --upgrade pip
-	$(PYTHON) -m pip install -r back\requirements.txt
+	cd api && npm install
 	cd front && npm install
 
 dev:
-	make -j2 front back
+	make -j2 front api
 
 front:
 	cd front && npm run dev
 
-back:
-	$(PYTHON) back\manage.py runserver
+api:
+	cd api && npm run start:dev
 
 # Database
 db-up:
@@ -27,25 +23,15 @@ db-down:
 db-logs:
 	docker compose logs -f mysql
 
-# Django
-check:
-	$(PYTHON) back\manage.py check
-
 migrate:
-	$(PYTHON) back\manage.py migrate
-
-makemigrations:
-	$(PYTHON) back\manage.py makemigrations
-
-shell:
-	$(PYTHON) back\manage.py shell
+	cd api && npm run prisma:adopt
 
 test:
-	$(PYTHON) back\manage.py test apps
+	cd api && npm test && npm run test:e2e
+	cd front && npm test
 
 seed:
-	$(PYTHON) back\manage.py seed_data
+	cd api && npm run prisma:seed
 
-# Cleanup
 clean:
-	powershell -Command "Get-ChildItem back -Filter __pycache__ -Recurse -Directory | Remove-Item -Recurse -Force"
+	powershell -Command "Remove-Item -Recurse -Force api\dist, api\coverage, front\.next -ErrorAction SilentlyContinue"

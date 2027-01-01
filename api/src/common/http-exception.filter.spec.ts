@@ -15,6 +15,7 @@ function createHost() {
     host: {
       switchToHttp: () => ({
         getResponse: () => ({ status }),
+        getRequest: () => ({ path: '/api/v1/orders' }),
       }),
     },
   };

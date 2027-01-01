@@ -1,10 +1,3 @@
-# Python
-back/.venv/
-__pycache__/
-*.py[cod]
-*$py.class
-back/.env
-
 # Next.js
 front/node_modules/
 front/.next/
@@ -23,7 +16,8 @@ api/src/generated/
 !.env.example
 
 # Media uploads
-back/media/
+api/media/
+
 
 # Docker
 mysql_data/

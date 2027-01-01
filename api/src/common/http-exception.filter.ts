@@ -5,9 +5,11 @@ import {
   HttpException,
   HttpStatus,
   Logger,
+  PayloadTooLargeException,
 } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+import { MulterError } from 'multer';
 import { errorEnvelope, isRecord } from './envelope.js';
 import { messageForStatus, normalizeErrors } from './errors.js';
 
@@ -20,6 +22,16 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     if (exception instanceof Prisma.PrismaClientKnownRequestError) {
       this.handlePrismaError(exception, response);
+      return;
+    }
+
+    const request = host.switchToHttp().getRequest<Request>();
+    if (isParcelPhotoTooLarge(exception, request.path)) {
+      response.status(HttpStatus.BAD_REQUEST).json(
+        errorEnvelope('Validation failed.', {
+          parcel_photo: ['Parcel photo must be 5MB or smaller.'],
+        }),
+      );
       return;
     }
 
@@ -116,4 +128,16 @@ export class HttpExceptionFilter implements ExceptionFilter {
     }
     return messageForStatus(statusCode, errors) || exception.message;
   }
+}
+
+function isParcelPhotoTooLarge(exception: unknown, path: string): boolean {
+  if (!path.includes('parcel-photo')) {
+    return false;
+  }
+  if (exception instanceof PayloadTooLargeException) {
+    return true;
+  }
+  return (
+    exception instanceof MulterError && exception.code === 'LIMIT_FILE_SIZE'
+  );
 }
