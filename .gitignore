@@ -11,6 +11,12 @@ front/.next/
 front/out/
 front/coverage/
 
+# NestJS
+api/node_modules/
+api/dist/
+api/coverage/
+api/src/generated/
+
 # Environment
 .env
 .env.*

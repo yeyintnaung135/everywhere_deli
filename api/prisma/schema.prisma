@@ -1,0 +1,12 @@
+// Domain tables are owned by Django. Nest maps them with `prisma db pull`
+// and must not run competing migrations against those tables.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "mysql"
+}
