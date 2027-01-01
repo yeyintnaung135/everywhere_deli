@@ -24,10 +24,24 @@ export function resolveDatabaseUrl(
   return `mysql://${user}:${password}@${host}:${port}/${database}`;
 }
 
+export function resolveShadowDatabaseUrl(
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  if (env.SHADOW_DATABASE_URL?.trim()) {
+    return env.SHADOW_DATABASE_URL.trim();
+  }
+
+  const parsed = new URL(resolveDatabaseUrl(env));
+  const database = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
+  parsed.pathname = `/${database}_shadow`;
+  return parsed.toString();
+}
+
 export function ensureDatabaseUrl(): string {
   loadEnvFiles();
   const url = resolveDatabaseUrl();
   process.env.DATABASE_URL = url;
+  process.env.SHADOW_DATABASE_URL = resolveShadowDatabaseUrl();
   return url;
 }
 

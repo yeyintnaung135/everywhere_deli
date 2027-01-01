@@ -1,4 +1,7 @@
-import { resolveDatabaseUrl } from './database-url.js';
+import {
+  resolveDatabaseUrl,
+  resolveShadowDatabaseUrl,
+} from './database-url.js';
 
 describe('resolveDatabaseUrl', () => {
   it('prefers DATABASE_URL when it is set', () => {
@@ -20,5 +23,17 @@ describe('resolveDatabaseUrl', () => {
         MYSQL_DATABASE: 'everywheredeli',
       }),
     ).toBe('mysql://deli:p%40ss@127.0.0.1:3306/everywheredeli');
+  });
+
+  it('derives a shadow database URL from the primary MySQL URL', () => {
+    expect(
+      resolveShadowDatabaseUrl({
+        MYSQL_USER: 'deli',
+        MYSQL_PASSWORD: 'deli',
+        MYSQL_HOST: '127.0.0.1',
+        MYSQL_PORT: '3306',
+        MYSQL_DATABASE: 'everywheredeli',
+      }),
+    ).toBe('mysql://deli:deli@127.0.0.1:3306/everywheredeli_shadow');
   });
 });

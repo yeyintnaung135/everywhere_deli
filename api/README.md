@@ -9,6 +9,7 @@ From the repo root, start MySQL, then:
 ```bash
 cd api
 npm install
+npm run prisma:adopt
 npm run start:dev
 ```
 
@@ -19,9 +20,12 @@ The API listens on `http://127.0.0.1:3001`. Environment variables are loaded fro
 - OpenAPI schema: `http://127.0.0.1:3001/api/v1/schema/`
 - ReDoc: `http://127.0.0.1:3001/api/v1/redoc/`
 
-Prisma maps the existing MySQL schema. Django stays the schema owner; do not run Prisma migrations against domain tables.
+Prisma owns the domain schema (`roles`, `users`, `customers`, `shops`, `products`, `orders`, `order_items`, `payments`, `deliveries`, `delivery_payments`, `return_requests`, `return_items`, `refunds`, `refresh_tokens`). Leftover Django tables stay unmapped.
+
+`npm run prisma:adopt` baselines an existing Django database, applies pending Prisma migrations, and seeds default roles if they are missing. Empty databases get the full domain schema from those migrations.
 
 ```bash
-npx prisma db pull
 npx prisma generate
+npx prisma migrate deploy
+npx prisma db seed
 ```
